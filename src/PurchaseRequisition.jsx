@@ -16,7 +16,7 @@ const fileBase64 = file => new Promise((resolve,reject)=>{
 })
 const today = () => {const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 
-export default function PurchaseRequisition({ apiUrl, token, currentUser, initialRequestType='MATERIAL' }) {
+export default function PurchaseRequisition({ apiUrl, token, currentUser, initialRequestType='MATERIAL', initialView='form' }) {
   const [form,setForm]=useState({department:'Mantenimiento',supplier:'',requested_on:today(),delivery_on:'',urgent:false,machine_codes:'',observations:'',requester:currentUser.nombre_completo || currentUser.nombre,items:[{...newItem(),item_type:initialRequestType}]})
   const [catalog,setCatalog]=useState({parts:[],suppliers:[],machines:[],towers:[],consumables:[]})
   const [improvements,setImprovements]=useState([])
@@ -30,7 +30,7 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
   const [catalogError,setCatalogError]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false)
   const [revision,setRevision]=useState(0)
   const [editing,setEditing]=useState(null)
-  const [view,setView]=useState('form')
+  const [view,setView]=useState(initialView)
   const editor=useRef(null)
   const saved=useRef(null)
   const submitting=useRef(false)

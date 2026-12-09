@@ -19,6 +19,7 @@ import BusinessContacts from './BusinessContacts'
 import ContractorRegistry from './ContractorRegistry'
 import UserProfile from './UserProfile'
 import Home from './Home'
+import Reports from './Reports'
 import { Boxes, CalendarClock, ClipboardList, Copy, Factory, FileBarChart, LayoutDashboard, LogOut, Menu, Package, Pencil, Plus, Settings, Trash2, Truck, Users, Wrench, X } from 'lucide-react'
 import { initialSection, locate, navigationFor } from './navigation'
 
@@ -42,8 +43,9 @@ export default function Dashboard({ apiUrl, token, currentUser, onUserChange, on
   const current = locate(navGroups, section)
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { if (window.location.hash !== `#${section}`) window.history.replaceState(null, '', `#${section}`) }, [section])
+  const [requisitionView, setRequisitionView] = useState(null)
   function go(target) {
-    setMessage(''); setHistoryMachineId(''); setMachineElementsMachineId('')
+    setMessage(''); setHistoryMachineId(''); setMachineElementsMachineId(''); setRequisitionView(null)
     if (target === 'preventive') setPreventiveElement(null)
     setSection(target); setMenuOpen(false)
   }
@@ -464,6 +466,13 @@ export default function Dashboard({ apiUrl, token, currentUser, onUserChange, on
     return()=>{window.removeEventListener('preventive-open-element',open);window.removeEventListener('maintenance-open-request',request)}
   },[])
 
+  // Abre la pantalla de un informe; si indica un evento, lo emite para seleccionar la pestaña correspondiente.
+  function openReport({section: target, event, detail}) {
+    go(target)
+    if (event === 'requisitions-open-list') setRequisitionView('list')
+    else if (event) setTimeout(() => window.dispatchEvent(new CustomEvent(event, {detail})), 0)
+  }
+
   return <main className="admin-shell">
     {showProfile && <UserProfile apiUrl={apiUrl} token={token} user={{...currentUser,planta_nombre:userPlants.find(p=>p.plant_id===currentUser.planta_id)?.name}} onClose={() => setShowProfile(false)} onSaved={user => { onUserChange(user); setUsers(items => items.map(item => item.id === user.id ? { ...item, ...user } : item)) }} />}
     {isAdmin && openingBalancePart && <OpeningBalance key={openingBalancePart.spare_part_id} apiUrl={apiUrl} token={token} part={openingBalancePart} onClose={() => setOpeningBalancePart(null)} />}
@@ -489,7 +498,7 @@ export default function Dashboard({ apiUrl, token, currentUser, onUserChange, on
     <section className="admin-content">
       {current && navGroups.length > 1 && section !== 'home' && <p className="breadcrumb">{current.group.label} <span aria-hidden="true">›</span> <strong>{current.item.label}</strong></p>}
       <MaintenanceRequests alertContainer={requestsAlertSlot} alertsOpen={alertsOpen} apiUrl={apiUrl} token={token} currentUser={currentUser} open={section === 'requests'} onOpen={() => { setMessage(''); setSection('requests') }} />
-       {section === 'home' ? <Home apiUrl={apiUrl} token={token} currentUser={currentUser} onNavigate={go} /> : section === 'calendar' && ['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol) ? <GeneralCalendar apiUrl={apiUrl} token={token} currentUser={currentUser} /> : section === 'calibration' && ['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol) ? <Calibration apiUrl={apiUrl} token={token} currentUser={currentUser} initialAction={calibrationAction} /> : section === 'preventive' ? <PreventiveMaintenance apiUrl={apiUrl} token={token} currentUser={currentUser} initialElement={preventiveElement} tabs={PREVENTIVE_TABS}/> : section === 'requests' ? null : section === 'plant-structure' ? <PlantStructure apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'consumables' ? <Consumables apiUrl={apiUrl} token={token} isAdmin={isAdmin} suppliers={suppliers} /> : section === 'requisitions' ? <PurchaseRequisition apiUrl={apiUrl} token={token} currentUser={currentUser} /> : ['purchases', 'consumption', 'events'].includes(section) ? <PartsHistory key={`${section}-${historyMachineId}`} initialMachineId={historyMachineId} kind={section} apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'spare-reports' ? <SparePartReports apiUrl={apiUrl} token={token} /> : section === 'machine-elements' ? <MachineElements key={machineElementsMachineId} apiUrl={apiUrl} token={token} isAdmin={isAdmin} initialMachineId={machineElementsMachineId} canPreventives={['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol)} /> : section === 'element-types' ? <MachineElementTypes apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'machines' ? <Machines apiUrl={apiUrl} token={token} isAdmin={isAdmin} currentUser={currentUser} onHistory={(machine) => { setHistoryMachineId(String(machine.machine_id)); setMessage(''); setSection('events') }} onElements={(machine) => { setMachineElementsMachineId(String(machine.machine_id)); setMessage(''); setSection('machine-elements') }} /> : section === 'spare-parts' ? <>
+       {section === 'home' ? <Home apiUrl={apiUrl} token={token} currentUser={currentUser} onNavigate={go} /> : section === 'reports' ? <Reports currentUser={currentUser} onOpen={openReport} /> : section === 'calendar' && ['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol) ? <GeneralCalendar apiUrl={apiUrl} token={token} currentUser={currentUser} /> : section === 'calibration' && ['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol) ? <Calibration apiUrl={apiUrl} token={token} currentUser={currentUser} initialAction={calibrationAction} /> : section === 'preventive' ? <PreventiveMaintenance apiUrl={apiUrl} token={token} currentUser={currentUser} initialElement={preventiveElement} tabs={PREVENTIVE_TABS}/> : section === 'requests' ? null : section === 'plant-structure' ? <PlantStructure apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'consumables' ? <Consumables apiUrl={apiUrl} token={token} isAdmin={isAdmin} suppliers={suppliers} /> : section === 'requisitions' ? <PurchaseRequisition key={requisitionView || 'form'} apiUrl={apiUrl} token={token} currentUser={currentUser} initialView={requisitionView || 'form'} /> : ['purchases', 'consumption', 'events'].includes(section) ? <PartsHistory key={`${section}-${historyMachineId}`} initialMachineId={historyMachineId} kind={section} apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'spare-reports' ? <SparePartReports apiUrl={apiUrl} token={token} /> : section === 'machine-elements' ? <MachineElements key={machineElementsMachineId} apiUrl={apiUrl} token={token} isAdmin={isAdmin} initialMachineId={machineElementsMachineId} canPreventives={['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol)} /> : section === 'element-types' ? <MachineElementTypes apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'machines' ? <Machines apiUrl={apiUrl} token={token} isAdmin={isAdmin} currentUser={currentUser} onHistory={(machine) => { setHistoryMachineId(String(machine.machine_id)); setMessage(''); setSection('events') }} onElements={(machine) => { setMachineElementsMachineId(String(machine.machine_id)); setMessage(''); setSection('machine-elements') }} /> : section === 'spare-parts' ? <>
         <div className="page-heading"><div><p className="eyebrow">INVENTARIO</p><h1>Repuestos</h1><p>Catalogo, existencias y costos de repuestos.</p></div>{isAdmin && <button className="primary-action" onClick={() => openSparePartForm()}><Plus size={18} /> Nuevo repuesto</button>}</div>
         <p>Stock de bodega: saldo inicial más compras menos consumos posteriores al corte, excluyendo anulados. Se actualiza cada 30 segundos.</p>{stockError && <p role="alert">{stockError}</p>}
         {userPlantError&&<p role="alert">{userPlantError}</p>}<div className="users-card table-scroll"><table><thead><tr>{isAdmin && <th>Acciones</th>}<th>Codigo</th><th>Categoria</th><th>Descripcion</th><th>Marca / Modelo</th><th>N.° parte</th><th>Unidad</th><th>Stock de bodega</th><th>Stock min. / max.</th><th>Costo unit.</th><th>Ubicacion</th><th>Estado</th><th>Imagen</th></tr></thead>

@@ -286,6 +286,7 @@ export default function MaintenanceRequests({ apiUrl, token, currentUser, open, 
   }
   function updateLine(kind,index,key,value){setForm(f=>({...f,[kind]:f[kind].map((line,i)=>i===index?{...line,[key]:value}:line)}))}
   const listVisible=!form||Boolean(row)
+  useEffect(()=>{const open=e=>{if(busy)return;setSelected(null);setForm(null);setMode('');setFormError('');setWorkspace(e.detail)};window.addEventListener('maintenance-open-workspace',open);return()=>window.removeEventListener('maintenance-open-workspace',open)},[busy])
   const closeDetail=()=>{if(busy)return;setSelected(null);setFormError('')}
   const cancelForm=()=>{if(busy)return;setForm(null);setMode('');setFormError('')}
   // Con una solicitud seleccionada, el detalle y sus formularios se muestran en un panel lateral sobre el listado.

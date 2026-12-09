@@ -35,6 +35,7 @@ export const NAV_GROUPS = [
     {section: 'suppliers', label: 'Proveedores', access: can.staff},
   ]},
   {key: 'reports', label: 'Informes', icon: 'FileBarChart', items: [
+    {section: 'reports', label: 'Centro de informes', access: can.staff},
     {section: 'spare-reports', label: 'Consultas y PDF de repuestos', access: can.staff},
   ]},
   {key: 'settings', label: 'Configuración', icon: 'Settings', items: [
