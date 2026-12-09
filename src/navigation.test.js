@@ -28,9 +28,9 @@ test('roles sin planificación no ven preventivos', () => {
 
 test('la sección inicial respeta el enlace y los permisos', () => {
   assert.equal(initialSection({rol: 'ADMIN'}, '#requisitions'), 'requisitions')
-  assert.equal(initialSection({rol: 'MECANICO'}, '#users'), 'machines')
+  assert.equal(initialSection({rol: 'MECANICO'}, '#users'), 'home')
   assert.equal(initialSection({rol: 'OPERADOR'}, '#machines'), 'requests')
-  assert.equal(initialSection({rol: 'ADMIN'}, ''), 'machines')
+  assert.equal(initialSection({rol: 'ADMIN'}, ''), 'home')
 })
 
 test('locate devuelve grupo y elemento', () => {

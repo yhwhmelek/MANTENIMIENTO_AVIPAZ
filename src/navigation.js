@@ -9,6 +9,9 @@ const can = {
 
 // Menú lateral: cada grupo agrupa secciones existentes del Dashboard.
 export const NAV_GROUPS = [
+  {key: 'home', label: 'Inicio', icon: 'LayoutDashboard', items: [
+    {section: 'home', label: 'Panel de inicio', access: can.staff},
+  ]},
   {key: 'work', label: 'Órdenes de trabajo', icon: 'ClipboardList', items: [
     {section: 'requests', label: 'Solicitudes y trabajos', access: can.all},
   ]},
@@ -56,7 +59,7 @@ export function locate(groups, section) {
 }
 
 export function defaultSection(user) {
-  return user.rol === 'OPERADOR' ? 'requests' : 'machines'
+  return user.rol === 'OPERADOR' ? 'requests' : 'home'
 }
 
 export function initialSection(user, hash) {
