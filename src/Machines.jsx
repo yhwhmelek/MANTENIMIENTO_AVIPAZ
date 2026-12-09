@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { normalizeName } from './nameSearch'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import MachineSpareParts from './MachineSpareParts'
+import MachineSheet from './MachineSheet'
 
 const fields = [
   ['asset_code', 'Código del activo', 50, true], ['name', 'Nombre', 200, true],
@@ -13,8 +14,9 @@ const fields = [
 ]
 const statuses = { ACTIVA: 'Activa', PARADA: 'Parada', MANTENIMIENTO: 'Mantenimiento', FUERA_SERVICIO: 'Fuera de servicio' }
 
-export default function Machines({ apiUrl, token, isAdmin, onHistory, onElements }) {
+export default function Machines({ apiUrl, token, isAdmin, currentUser, onHistory, onElements }) {
   const [partsMachine, setPartsMachine] = useState(null)
+  const [sheetMachine, setSheetMachine] = useState(null)
   const [editing, setEditing] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [machines, setMachines] = useState([])
@@ -128,6 +130,7 @@ export default function Machines({ apiUrl, token, isAdmin, onHistory, onElements
   const visibleMachines = machines.filter(m => normalizeName(m.name).includes(query) && (!plantFilter || (plantFilter === 'unassigned' ? m.tower_id == null : String(m.plant_id) === plantFilter)) && (!towerFilter || String(m.tower_id) === towerFilter))
 
   return <>
+    {sheetMachine && <MachineSheet key={sheetMachine.machine_id} apiUrl={apiUrl} token={token} machine={sheetMachine} currentUser={currentUser} onClose={() => setSheetMachine(null)} onEdit={openForm} onElements={onElements} onSpareParts={setPartsMachine} onHistory={onHistory} />}
     {partsMachine && <MachineSpareParts key={partsMachine.machine_id} apiUrl={apiUrl} token={token} machine={partsMachine} isAdmin={isAdmin} onClose={() => setPartsMachine(null)} />}
     <div className="page-heading"><div><p className="eyebrow">ACTIVOS</p><h1>Máquinas</h1><p>Inventario de máquinas y datos de operación.</p></div>{isAdmin && <button className="primary-action" onClick={() => openForm()}><Plus size={18} /> Nueva máquina</button>}</div>
     {structureError && <p role="alert">{structureError}</p>}
@@ -135,7 +138,7 @@ export default function Machines({ apiUrl, token, isAdmin, onHistory, onElements
     <div className="motor-form-grid report-filters"><label>Buscar máquina por nombre<input type="search" value={nameSearch} onChange={event => setNameSearch(event.target.value)} placeholder="Escribe parte del nombre…" /></label></div>
     <div className="users-card machines-table"><table><thead><tr>{isAdmin && <th>Acciones</th>}<th>Módulos</th><th>Código</th><th>Nombre</th><th>Planta</th><th>Torre</th><th>Fabricante / Modelo</th><th>Serie</th><th>Área / Línea</th><th>Ubicación</th><th>Criticidad</th><th>Estado</th></tr></thead><tbody>{visibleMachines.map((machine) => <tr key={machine.machine_id}>
       {isAdmin && <td className="row-actions"><button title="Editar máquina" aria-label={`Editar ${machine.asset_code}`} disabled={deleting !== null} onClick={() => openForm(machine)}><Pencil size={16} /></button><button className="danger" title="Eliminar máquina" aria-label={`Eliminar ${machine.asset_code}`} disabled={deleting !== null} onClick={() => deleteMachine(machine)}><Trash2 size={16} /></button></td>}
-      <td className="machine-modules"><button className="secondary-action" onClick={() => onHistory(machine)}>Intervenciones</button><button className="secondary-action" onClick={() => onElements(machine)}>Añadir elemento</button><button className="secondary-action" onClick={() => setPartsMachine(machine)} aria-label={`Ver repuestos de ${machine.asset_code}`}>Ver repuestos</button></td><td><strong>{machine.asset_code}</strong></td><td>{machine.name}</td><td>{machine.plant_name || 'Sin asignar'}</td><td>{machine.tower_name || 'Sin asignar'}</td><td>{[machine.manufacturer, machine.model].filter(Boolean).join(' / ') || '—'}</td><td>{machine.serial_number || '—'}</td><td>{[machine.area, machine.production_line].filter(Boolean).join(' / ') || '—'}</td><td>{machine.location || '—'}</td><td>{machine.criticality || 'Sin definir'}</td><td>{statuses[machine.status] || machine.status}</td>
+      <td className="machine-modules"><button className="primary-action" onClick={() => setSheetMachine(machine)} aria-label={`Ver ficha de ${machine.asset_code}`}>Ver ficha</button><button className="secondary-action" onClick={() => onHistory(machine)}>Intervenciones</button><button className="secondary-action" onClick={() => onElements(machine)}>Añadir elemento</button><button className="secondary-action" onClick={() => setPartsMachine(machine)} aria-label={`Ver repuestos de ${machine.asset_code}`}>Ver repuestos</button></td><td><button type="button" className="link-button machine-sheet-link" onClick={() => setSheetMachine(machine)}><strong>{machine.asset_code}</strong></button></td><td>{machine.name}</td><td>{machine.plant_name || 'Sin asignar'}</td><td>{machine.tower_name || 'Sin asignar'}</td><td>{[machine.manufacturer, machine.model].filter(Boolean).join(' / ') || '—'}</td><td>{machine.serial_number || '—'}</td><td>{[machine.area, machine.production_line].filter(Boolean).join(' / ') || '—'}</td><td>{machine.location || '—'}</td><td>{machine.criticality || 'Sin definir'}</td><td>{statuses[machine.status] || machine.status}</td>
     </tr>)}</tbody></table>{!loading && !message && !machines.length && <p className="empty-state">No hay máquinas registradas.</p>}</div>
     <p className="admin-message" role="status">{loading ? 'Cargando máquinas...' : message}</p>
     {isAdmin && showForm && <div className="modal-backdrop"><div className="motor-modal" role="dialog" aria-modal="true" aria-labelledby="machine-form-title">
@@ -143,7 +146,7 @@ export default function Machines({ apiUrl, token, isAdmin, onHistory, onElements
       <form onSubmit={saveMachine}><div className="motor-form-grid">
         <label>Planta<select value={selectedPlant} disabled={!structureReady || saving} onChange={e=>{setSelectedPlant(e.target.value);setSelectedTower('')}}><option value="">Sin asignar</option>{plants.map(p=><option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}</select></label>
         <label>Torre<select value={selectedTower} disabled={!structureReady || !selectedPlant || saving} required={!!selectedPlant} onChange={e=>setSelectedTower(e.target.value)}><option value="">Selecciona una torre</option>{towers.filter(t=>String(t.plant_id)===selectedPlant).map(t=><option key={t.tower_id} value={t.tower_id}>{t.name}</option>)}</select></label>
-        <p className="full-field field-help">Cada m?quina pertenece a una torre. Puedes crear m?s plantas y torres desde Activos ? Plantas y torres.</p>
+        <p className="full-field field-help">Cada máquina pertenece a una torre. Puedes crear más plantas y torres desde Activos › Plantas y torres.</p>
         {fields.map(([name, label, maxLength, required]) => <label key={name}>{label}{required ? ' *' : ''}<input name={name} defaultValue={editing?.[name] ?? ''} maxLength={maxLength} required={required} autoFocus={name === 'asset_code'} /></label>)}
         <label>Fecha de instalación<input name="installation_date" type="date" defaultValue={editing?.installation_date || ''} /></label>
         <label>Fecha de puesta en marcha<input name="commissioning_date" type="date" defaultValue={editing?.commissioning_date || ''} /></label>

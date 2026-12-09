@@ -575,3 +575,48 @@ body>.schedule-report-document{display:none}
 .home-meter span.state-PROXIMO { background: #d99a1e; }
 @media (max-width: 900px) { .home-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .home-kpi { transition: none; } .home-kpi:hover { transform: none; } }
+
+/* Ficha 360° de máquina */
+.machines-table .machine-modules .primary-action { display: block; width: 100%; min-height: 0; margin: 0 0 4px; padding: 5px; font-size: 11px; }
+.machine-sheet-link { padding: 0; text-decoration: none; }
+.machine-sheet-link:hover strong { text-decoration: underline; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 20; display: flex; justify-content: flex-end; background: rgba(10, 27, 21, .55); }
+.machine-sheet { display: flex; flex-direction: column; width: min(1000px, 100%); height: 100%; background: #f7f9f8; box-shadow: -12px 0 40px rgba(0,0,0,.2); outline: none; animation: sheet-in .2s ease; }
+@keyframes sheet-in { from { transform: translateX(40px); opacity: .6; } to { transform: none; opacity: 1; } }
+.machine-sheet-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 26px 10px; background: #fff; }
+.machine-sheet-header h2 { margin: 2px 0 4px; font: 700 22px/1.25 'Manrope', sans-serif; }
+.machine-sheet-header p { margin: 0; color: #5b6f66; font-size: 14px; }
+.sheet-close { display: grid; place-items: center; width: 38px; height: 38px; color: #31453c; background: #fff; border: 1px solid #cad1cd; border-radius: 6px; cursor: pointer; }
+.sheet-tabs { margin: 0; padding: 0 26px; background: #fff; border-bottom: 1px solid #dde4df; }
+.machine-sheet-body { flex: 1; overflow-y: auto; padding: 20px 26px 32px; }
+.sheet-chip { display: inline-block; margin-left: 6px; padding: 2px 9px; color: #214c3f; font-size: 12px; font-weight: 600; background: #e3eee8; border-radius: 12px; vertical-align: middle; }
+.sheet-chip.status-PARADA, .sheet-chip.status-FUERA_SERVICIO { color: #8a1c13; background: #fbe3e1; }
+.sheet-chip.status-MANTENIMIENTO { color: #7a4b00; background: #fde7b0; }
+.sheet-data { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 22px; align-items: start; }
+.sheet-data:not(:has(.sheet-photo)) { grid-template-columns: 1fr; }
+.sheet-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 20px; margin: 0; padding: 18px; background: #fff; border: 1px solid #dde4df; border-radius: 8px; }
+.sheet-fields dt { color: #68736d; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.sheet-fields dd { margin: 2px 0 0; color: #24342e; }
+.sheet-wide { grid-column: 1 / -1; }
+.sheet-notes { white-space: pre-line; }
+.sheet-photo img { width: 100%; border-radius: 8px; border: 1px solid #dde4df; }
+.sheet-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; grid-column: 1 / -1; }
+.sheet-error { padding: 8px 12px; color: #8a1c13; background: #fbe3e1; border-radius: 6px; }
+.sheet-muted td { color: #8b948f; }
+.sheet-subtitle { margin: 22px 0 8px; font: 700 16px 'Manrope', sans-serif; }
+.sheet-meters { padding: 14px; background: #fff; border: 1px solid #dde4df; border-radius: 8px; }
+.sheet-timeline { margin: 0; padding: 0; list-style: none; border-left: 2px solid #dde4df; }
+.sheet-timeline li { position: relative; display: grid; grid-template-columns: 100px 1fr; gap: 12px; padding: 10px 0 10px 18px; }
+.sheet-timeline li::before { content: ''; position: absolute; left: -6px; top: 16px; width: 10px; height: 10px; background: #214c3f; border-radius: 50%; }
+.sheet-timeline time { color: #5b6f66; font-size: 13px; font-weight: 600; }
+.sheet-timeline p { margin: 4px 0 2px; }
+.sheet-timeline small { color: #68736d; }
+.sheet-timeline .sheet-chip { margin-left: 4px; }
+@media (max-width: 760px) {
+  .sheet-data { grid-template-columns: 1fr; }
+  .machine-sheet-header, .machine-sheet-body { padding-left: 16px; padding-right: 16px; }
+  .sheet-tabs { padding: 0 16px; overflow-x: auto; flex-wrap: nowrap; }
+  .sheet-timeline li { grid-template-columns: 1fr; gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .machine-sheet { animation: none; } }
+@media print { .sheet-backdrop { display: none !important; } }
