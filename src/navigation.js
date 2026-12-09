@@ -16,8 +16,8 @@ export const NAV_GROUPS = [
     {section: 'requests', label: 'Solicitudes y trabajos', access: can.all},
   ]},
   {key: 'planning', label: 'Planificación', icon: 'CalendarClock', items: [
-    {section: 'preventive', label: 'Preventivos', access: can.tech},
-    {section: 'calendar', label: 'Calendario general', access: can.tech},
+    {section: 'calendar', label: 'Calendario', access: can.tech},
+    {section: 'preventive', label: 'Planes preventivos', access: can.tech},
     {section: 'calibration', label: 'Calibración', access: can.tech},
   ]},
   {key: 'assets', label: 'Activos', icon: 'Factory', items: [

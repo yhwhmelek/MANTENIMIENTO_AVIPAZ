@@ -57,7 +57,7 @@ export default function Home({apiUrl, token, currentUser, onNavigate}) {
     {key: 'progress', label: 'Trabajos en proceso', value: summary.inProgress, icon: Wrench, go: 'requests'},
     {key: 'receive', label: 'Por recibir conforme', value: summary.toReceive, icon: ClipboardCheck, go: 'requests'},
     {key: 'urgent', label: 'Prioridad alta o crítica', value: summary.urgent, icon: AlertTriangle, go: 'requests', tone: summary.urgent ? 'danger' : ''},
-    tech && {key: 'overdue', label: 'Preventivos vencidos', value: overdue, icon: Hourglass, go: 'preventive', tone: overdue ? 'danger' : ''},
+    tech && {key: 'overdue', label: 'Preventivos vencidos', value: overdue, icon: Hourglass, go: 'calendar', tone: overdue ? 'danger' : ''},
     {key: 'stock', label: 'Repuestos bajo mínimo', value: data.stock?.length ?? '—', icon: PackageX, go: 'spare-parts', tone: data.stock?.length ? 'warning' : ''},
     isAdmin && {key: 'requisitions', label: 'Requisiciones sin recibir', value: data.requisitions?.count ?? '—', icon: ShoppingCart, go: 'requisitions'},
   ].filter(Boolean)
@@ -91,7 +91,7 @@ export default function Home({apiUrl, token, currentUser, onNavigate}) {
           <span className={`home-badge${item.days < 0 ? ' danger' : item.days <= 2 ? ' warning' : ''}`}>{whenLabel(item.days)}</span>
           <div><strong>{item.activity}</strong><small>{item.target} · {shortDate(item.date)}</small></div>
         </li>)}</ul> : <p className="empty-state">Sin preventivos en los próximos 14 días.</p>}
-        {upcoming.length > 10 && <button type="button" className="link-button" onClick={() => onNavigate('preventive')}>Ver los {upcoming.length} en Preventivos</button>}
+        {upcoming.length > 10 && <button type="button" className="link-button" onClick={() => onNavigate('calendar')}>Ver los {upcoming.length} en el calendario</button>}
       </article>}
 
       {tech && <article className="home-card home-card-wide">
