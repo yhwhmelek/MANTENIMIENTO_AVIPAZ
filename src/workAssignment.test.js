@@ -13,7 +13,9 @@ test('pending group alerts reach only matching roles; acceptance removes other u
     row.assigned_to=2
     row.request_data.planning.assigned_user_id=2
     assert.equal(canExecuteWork(row,{id:2,rol:group.roles[0]}),true)
-    for (const rol of group.roles) assert.equal(canExecuteWork(row,{id:3,rol}),false)
+    // Un trabajo de contratista no tiene técnico interno: cualquier administrador lo termina (igual que en maintenance_requests.py al terminar el trabajo).
+    if (assignment_type==='CONTRACTOR') assert.equal(canExecuteWork(row,{id:3,rol:'ADMIN'}),true)
+    else for (const rol of group.roles) assert.equal(canExecuteWork(row,{id:3,rol}),false)
   }
 })
 
@@ -27,9 +29,9 @@ test('legacy individual assignments and contractor administration remain availab
 })
 
 test('schedule groups named technicians with their specialty', () => {
-  const electrical = scheduleGroup({assignment_type:'ELECTRICO', responsible:'El?ctrico'})
+  const electrical = scheduleGroup({assignment_type:'ELECTRICO', responsible:'Eléctrico'})
   assert.deepEqual(scheduleGroup({assignment_type:'USER', responsible_role:'ELECTRICO', assigned_user_id:7, responsible:'Klever Sisa'}), electrical)
-  assert.deepEqual(scheduleGroup({responsible_role:'ELECTRICO', responsible:'Otro el?ctrico'}), electrical)
+  assert.deepEqual(scheduleGroup({responsible_role:'ELECTRICO', responsible:'Otro eléctrico'}), electrical)
   assert.equal(scheduleGroup({assignment_type:'MECANICO', responsible_role:'MECANICO'}).key, 'MECANICO')
   assert.equal(scheduleGroup({assignment_type:'MECANICO_ELECTRICO', responsible_role:'ELECTRICO'}).key, 'MECANICO_ELECTRICO')
   assert.equal(scheduleGroup({assignment_type:'CONTRACTOR', responsible_role:'ELECTRICO'}).key, 'CONTRATISTA')
