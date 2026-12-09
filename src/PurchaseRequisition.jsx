@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import RequisitionHistory from './RequisitionHistory'
 import SparePartCombobox from './SparePartCombobox'
 import signatureImage from './firma_correo.jpg'
@@ -29,6 +30,7 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
   const [catalogError,setCatalogError]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false)
   const [revision,setRevision]=useState(0)
   const [editing,setEditing]=useState(null)
+  const [view,setView]=useState('form')
   const editor=useRef(null)
   const saved=useRef(null)
   const submitting=useRef(false)
@@ -101,7 +103,7 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
     const machine=catalog.machines.find(item=>String(item.machine_id)===String(first.machine_id));setMachineSearch(machine?`${machine.asset_code} · ${machine.name}`:'')
     if(first.machine_id)loadMachineParts(String(first.machine_id))
     if(first.consumable_id)loadConsumableSuppliers(String(first.consumable_id))
-    saved.current=null;setMailDraft(null);setError('');setMessage('')
+    saved.current=null;setMailDraft(null);setError('');setMessage('');setView('form')
     editor.current?.scrollIntoView({behavior:'smooth',block:'start'})
   }
   function newRequisition(){
@@ -187,6 +189,11 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
   }
   return <>
     <div className="page-heading"><div><p className="eyebrow">{initialRequestType==='CONSUMIBLE'?'ENERGÍA / CONSUMIBLES':'ADQUISICIONES'}</p><h1>{initialRequestType==='CONSUMIBLE'?'Energía y consumibles':'Requisición de compra'}</h1><p>{initialRequestType==='CONSUMIBLE'?'Registra GLP, diésel, gasolina, energía eléctrica, agua y otros consumibles.':'Guarda el pedido, consulta su historial y confirma la llegada para ingresar la compra al inventario.'}</p></div></div>
+    <nav className="spare-parts-nav requests-nav" aria-label="Secciones de requisiciones">
+      <button type="button" aria-current={view==='form'?'page':undefined} onClick={()=>setView('form')}>{editing?`Editando requisición #${editing.id}`:'Nueva requisición'}</button>
+      <button type="button" aria-current={view==='list'?'page':undefined} onClick={()=>setView('list')}>Listado de requisiciones</button>
+    </nav>
+    <div hidden={view!=='form'}>
     <p>La requisición queda pendiente hasta que un administrador confirme la recepción con las cantidades y precios reales. Puedes incluir hasta 11 ítems.</p>
     {catalogError&&<p role="status">{catalogError}</p>}
     <div ref={editor}/>
@@ -216,9 +223,14 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
     </div></section>)}
     <div className="request-toolbar"><button className="secondary-action" type="button" disabled={form.items.length>=11} onClick={()=>change('items',[...form.items,{...newItem(),item_type:requestType,unit:requestType==='SERVICIO'?'SERVICIO':'UNIDAD'}])}>Añadir ítem ({form.items.length}/11)</button></div>
     <div className="motor-form-grid"><label className="full-field">Observaciones (opcional)<textarea rows={3} maxLength={1000} value={form.observations} onChange={e=>change('observations',e.target.value)}/></label></div>
-    <div className="modal-actions"><button className="primary-action">{busy?'Procesando…':editing?'Guardar cambios':'Guardar requisición'}</button><button type="submit" value="excel" className="secondary-action">Guardar y generar Excel</button><button type="submit" value="email" className="secondary-action">Preparar envío por correo</button></div></fieldset></form>
-    <RequisitionHistory apiUrl={apiUrl} token={token} isAdmin={currentUser.rol==='ADMIN'} catalog={catalog} revision={revision} onEdit={editRequisition} editingBusy={busy}/>
-    {mailDraft&&<section className="request-detail"><h2>Revisar correo antes de enviar</h2><p>Adjunto: CO-01-01_Requisicion_{mailDraft.requested_on}.xlsx · {mailDraft.items.length} ítems · Solicitante: {mailDraft.requester}</p><p>Se adjuntarán los datos que tenía el formulario al pulsar Preparar envío. Si modificas la requisición, pulsa ese botón nuevamente.</p><form onSubmit={sendMail}><fieldset disabled={busy} className="request-fields"><div className="motor-form-grid">
+    <div className="modal-actions"><button className="primary-action">{busy?'Procesando…':editing?'Guardar cambios':'Guardar requisición'}</button><button type="submit" value="excel" className="secondary-action">Guardar y generar Excel</button><button type="submit" value="email" className="secondary-action">Guardar y enviar por correo</button></div></fieldset></form>
+    {error&&!mailDraft&&<p className="admin-message" role="alert">{error}</p>}
+    {message&&<div className="request-toolbar"><p className="admin-message" role="status">{message}</p><button type="button" className="secondary-action" onClick={()=>setView('list')}>Ver en el listado</button>{!editing&&<button type="button" className="secondary-action" disabled={busy} onClick={newRequisition}>Nueva requisición en blanco</button>}</div>}
+    </div>
+    <div hidden={view!=='list'}>
+      <RequisitionHistory apiUrl={apiUrl} token={token} isAdmin={currentUser.rol==='ADMIN'} catalog={catalog} revision={revision} onEdit={editRequisition} editingBusy={busy}/>
+    </div>
+    {mailDraft&&createPortal(<div className="modal-backdrop" role="presentation" onKeyDown={e=>{if(e.key==='Escape'&&!busy)setMailDraft(null)}}><div className="motor-modal" role="dialog" aria-modal="true" aria-labelledby="requisition-mail-title"><div className="modal-header"><h2 id="requisition-mail-title">Enviar requisición por correo</h2><button type="button" className="secondary-action" disabled={busy} onClick={()=>setMailDraft(null)}>Cerrar</button></div><p>Adjunto: CO-01-01_Requisicion_{mailDraft.requested_on}.xlsx · {mailDraft.items.length} ítems · Solicitante: {mailDraft.requester}</p><p>La requisición ya está guardada. Si cierras esta ventana y modificas el formulario, pulsa nuevamente «Guardar y enviar por correo».</p><form onSubmit={sendMail}><fieldset disabled={busy} className="request-fields"><div className="motor-form-grid">
       <label>Para *<input required value={mail.to} placeholder="adquisiciones@empresa.ec" onChange={e=>setMail(m=>({...m,to:e.target.value}))}/><select aria-label="Añadir contacto a Para" value="" onChange={e=>addRecipient('to',e.target.value)}><option value="">Añadir contacto a Para…</option>{['Contacto empresarial','Proveedor','Usuario'].map(source=><optgroup key={source} label={source}>{recipients.filter(contact=>contact.source===source).map(contact=><option key={`${source}-${contact.email}`} value={contact.email}>{contact.name} · {contact.email}</option>)}</optgroup>)}</select></label>
       <label>Copia (CC)<input value={mail.cc} placeholder="correo@empresa.ec" onChange={e=>setMail(m=>({...m,cc:e.target.value}))}/><select aria-label="Añadir contacto a Copia" value="" onChange={e=>addRecipient('cc',e.target.value)}><option value="">Añadir contacto a Copia…</option>{['Contacto empresarial','Proveedor','Usuario'].map(source=><optgroup key={source} label={source}>{recipients.filter(contact=>contact.source===source).map(contact=><option key={`${source}-${contact.email}`} value={contact.email}>{contact.name} · {contact.email}</option>)}</optgroup>)}</select></label>
       {recipientsError&&<p className="full-field" role="status">{recipientsError} Puedes escribir las direcciones manualmente.</p>}
@@ -231,7 +243,6 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
       <label className="full-field">Asunto *<input required maxLength={200} value={mail.subject} onChange={e=>setMail(m=>({...m,subject:e.target.value}))}/></label>
       <label className="full-field">Descripción del correo *<textarea required rows={8} maxLength={10000} value={mail.body} onChange={e=>setMail(m=>({...m,body:e.target.value}))}/></label>
       <div className="full-field"><p>Firma que se incluirá al final del correo:</p><img src={signatureImage} alt="Firma de Cristian Changoluisa, Jefe de Mantenimiento de AVIPAZ" style={{width:800,maxWidth:'100%',height:'auto'}} /></div>
-      </div><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setMailDraft(null)}>Cancelar</button><button className="primary-action">{busy?'Enviando…':'Enviar correo con Excel'}</button></div></fieldset></form></section>}
-    {error&&<p className="admin-message" role="alert">{error}</p>}{message&&<p className="admin-message" role="status">{message}</p>}
+      </div><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setMailDraft(null)}>Cancelar</button><button className="primary-action">{busy?'Enviando…':'Enviar correo con Excel'}</button></div></fieldset></form>{error&&<p className="form-message" role="alert">{error}</p>}</div></div>,document.body)}
   </>
 }

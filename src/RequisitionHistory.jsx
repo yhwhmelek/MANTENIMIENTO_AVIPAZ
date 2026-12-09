@@ -1,12 +1,18 @@
 import ImageAttachment from './ImageAttachment'
 import { imageToDataUrl } from './imageUpload'
 import {useEffect, useRef, useState} from 'react'
+import {createPortal} from 'react-dom'
 import signatureImage from './firma_correo.jpg'
 import { requestValidationError } from './requestValidationError'
 
 const DEFAULT_MAIL_TO = 'adquisiciones@avipaz.ec, compras@avipaz.ec, contabilidadgeneral@avipaz.ec, contabilidad2@avipaz.ec, epazmino@avipaz.ec'
 const DEFAULT_MAIL_CC = 'mantenimientosamanga@avipaz.ec'
 const fileBase64 = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({filename:file.name,content_base64:reader.result.split(',')[1]});reader.onerror=()=>reject(new Error(`No se pudo leer ${file.name}.`));reader.readAsDataURL(file)})
+
+// Ventana emergente para redactar correos sin desplazar el detalle de la requisición.
+function MailModal({title,busy,onClose,error,children}){
+  return createPortal(<div className="modal-backdrop mail-modal" role="presentation" onKeyDown={e=>{if(e.key==='Escape'&&!busy)onClose()}}><div className="motor-modal" role="dialog" aria-modal="true" aria-label={title}><div className="modal-header"><h2>{title}</h2><button type="button" className="secondary-action" disabled={busy} onClick={onClose}>Cerrar</button></div>{children}{error&&<p className="form-message" role="alert">{error}</p>}</div></div>,document.body)
+}
 
 export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revision,onEdit,editingBusy}){
   const [rows,setRows]=useState([]),[selected,setSelected]=useState(null),[receipt,setReceipt]=useState(null)
@@ -188,17 +194,18 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
         {documentsError&&selected.receipt?.invoice&&!selected.receipt?.invoices&&<button type="button" disabled={busy} onClick={downloadInvoice}>Descargar documento: {selected.receipt.invoice.filename}</button>}
         {documentsError&&selected.receipt?.invoices?.filter(document=>document.id).map(document=><button key={document.id} type="button" disabled={busy} onClick={()=>downloadDocument(document)}>Descargar documento: {document.filename}</button>)}
       </div>
-      {!showRequisitionMail&&<button type="button" className="secondary-action" disabled={busy} onClick={openRequisitionMail}>Enviar requisición por correo</button>}
-      {showRequisitionMail&&<form className="request-detail" onSubmit={sendSavedRequisitionMail}><h3>Enviar requisición por correo</h3><p>Se adjuntará automáticamente el Excel de esta requisición. Puedes agregar archivos adicionales si lo necesitas.</p><div className="motor-form-grid">
+      <button type="button" className="secondary-action" disabled={busy} onClick={openRequisitionMail}>Enviar requisición por correo</button>
+      {message&&!showRequisitionMail&&<p role="status">{message}</p>}
+      {showRequisitionMail&&<MailModal title={`Enviar requisición #${selected.id} por correo`} busy={busy} error={error} onClose={()=>setShowRequisitionMail(false)}><form onSubmit={sendSavedRequisitionMail}><fieldset disabled={busy} className="request-fields"><p>Se adjuntará automáticamente el Excel de esta requisición. Puedes agregar archivos adicionales si lo necesitas.</p><div className="motor-form-grid">
         <label>Para *<input required value={requisitionMail.to} onChange={e=>setRequisitionMail(m=>({...m,to:e.target.value}))}/><select aria-label="Añadir contacto a Para" value="" onChange={e=>addRecipientToSaved('to',e.target.value)}><option value="">Añadir contacto a Para…</option>{contacts.map((contact,i)=><option key={`${contact.email}-${i}`} value={contact.email}>{contact.name} · {contact.email}</option>)}</select></label>
         <label>Copia (CC)<input value={requisitionMail.cc} onChange={e=>setRequisitionMail(m=>({...m,cc:e.target.value}))}/><select aria-label="Añadir contacto a Copia" value="" onChange={e=>addRecipientToSaved('cc',e.target.value)}><option value="">Añadir contacto a Copia…</option>{contacts.map((contact,i)=><option key={`${contact.email}-${i}`} value={contact.email}>{contact.name} · {contact.email}</option>)}</select></label>
         <label className="full-field">Asunto *<input required maxLength={200} value={requisitionMail.subject} onChange={e=>setRequisitionMail(m=>({...m,subject:e.target.value}))}/></label>
         <label className="full-field">Mensaje *<textarea required rows={6} maxLength={10000} value={requisitionMail.body} onChange={e=>setRequisitionMail(m=>({...m,body:e.target.value}))}/></label>
         <label className="full-field">Documentos de confirmación (opcional)<input type="file" multiple onChange={addRequisitionAttachments}/></label>
         {!!requisitionAttachments.length&&<ul>{requisitionAttachments.map((file,index)=><li key={`${file.name}-${index}`}>{file.name} · {(file.size/1024/1024).toFixed(2)} MB <button type="button" className="secondary-action" onClick={()=>setRequisitionAttachments(files=>files.filter((_,i)=>i!==index))}>Quitar</button></li>)}</ul>}
-      </div><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowRequisitionMail(false)}>Cancelar</button><button className="primary-action" disabled={busy}>{busy?'Enviando…':'Enviar correo con Excel'}</button></div></form>}
+      </div><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowRequisitionMail(false)}>Cancelar</button><button className="primary-action" disabled={busy}>{busy?'Enviando…':'Enviar correo con Excel'}</button></div></fieldset></form></MailModal>}
       {selected.receipt&&<><h3>Compra registrada</h3><p>Documento: {selected.receipt.document_number} · Fecha: {selected.receipt.purchased_on} · Administrador: {selected.received_by}</p>{selected.receipt.items.map((item,i)=><p key={i}>{(selected.receipt.requisition_at_receipt||selected.requisition).items[i]?.description||'Item recibido'}: {item.quantity} × {item.unit_cost} {selected.receipt.currency} · {selected.receipt.purchase_ids[i]?`Compra #${selected.receipt.purchase_ids[i]}`:'Servicio / actividad sin inventario'}</p>)}</>}
-      {isAdmin&&selected.status==='PENDIENTE'&&<form onSubmit={receive}><fieldset disabled={busy} className="request-fields"><h3>Confirmar llegada y registrar compra</h3><p>Indica las cantidades efectivamente recibidas y el precio unitario. Esta confirmación cierra la requisición. Para productos nuevos, crea primero el repuesto en Inventario. Los servicios no se ingresan como existencias.</p><div className="motor-form-grid">
+      {isAdmin&&selected.status==='PENDIENTE'&&<form id={`requisition-receipt-${selected.id}`} onSubmit={receive}><fieldset disabled={busy} className="request-fields"><h3>Confirmar llegada y registrar compra</h3><p>Indica las cantidades efectivamente recibidas y el precio unitario. Esta confirmación cierra la requisición. Para productos nuevos, crea primero el repuesto en Inventario. Los servicios no se ingresan como existencias.</p><div className="motor-form-grid">
         <label>Proveedor *<select required value={receipt.supplier_id} onChange={e=>change('supplier_id',e.target.value)}><option value="">Selecciona</option>{catalog.suppliers.map(s=><option key={s.supplier_id} value={s.supplier_id}>{s.name}</option>)}</select></label>
         <label>Fecha de recepción *<input required type="date" min={selected.requisition.requested_on} value={receipt.purchased_on} onChange={e=>change('purchased_on',e.target.value)}/></label>
         <label>Factura / documento *<input required maxLength={100} value={receipt.document_number} onChange={e=>change('document_number',e.target.value)}/></label>
@@ -211,7 +218,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
         <label>Cantidad recibida *<input required type="number" min="0.01" max="99999999.99" step="0.01" value={item.quantity} onChange={e=>itemChange(i,'quantity',e.target.value)}/></label>
         <label>Precio unitario *<input required type="number" min="0" step="0.0001" value={item.unit_cost} onChange={e=>itemChange(i,'unit_cost',e.target.value)}/></label>
       </div></div>)}
-      {showMail&&<section className="request-detail"><h3>Correo de confirmación de llegada</h3><p>Se guardará la recepción y se enviará el Excel de la requisición, el resumen de lo recibido y los documentos seleccionados{invoices.length?`: ${invoices.map(file=>file.name).join(', ')}`:' (sin documentos adjuntos)'}. Los documentos también quedarán disponibles en el historial.</p>
+      {showMail&&<MailModal title={`Correo de confirmación de llegada · Requisición #${selected.id}`} busy={busy} error={error} onClose={()=>setShowMail(false)}><fieldset disabled={busy} className="request-fields"><p>Se guardará la recepción y se enviará el Excel de la requisición, el resumen de lo recibido y los documentos seleccionados{invoices.length?`: ${invoices.map(file=>file.name).join(', ')}`:' (sin documentos adjuntos)'}. Los documentos también quedarán disponibles en el historial.</p>
         {contactsError&&<p role="alert">{contactsError}</p>}
         <div className="motor-form-grid">{[['to','Para *'],['cc','Copia (CC)']].map(([field,label])=><label key={field}>{label}<input value={mail[field]} placeholder="correo@empresa.ec" onChange={e=>setMail(m=>({...m,[field]:e.target.value}))}/><select aria-label={`Añadir contacto a ${label}`} value="" onChange={e=>addRecipient(field,e.target.value)}><option value="">Añadir contacto…</option>{contacts.map((contact,i)=><option key={`${contact.email}-${i}`} value={contact.email}>{contact.name} · {contact.email}</option>)}</select></label>)}
         <label className="full-field">Asunto *<input maxLength={200} value={mail.subject} onChange={e=>setMail(m=>({...m,subject:e.target.value}))}/></label>
@@ -220,8 +227,10 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
         {!!confirmationAttachments.length&&<ul>{confirmationAttachments.map((file,index)=><li key={index}>{file.name} · {(file.size/1024/1024).toFixed(2)} MB <button type="button" className="secondary-action" onClick={()=>setConfirmationAttachments(files=>files.filter((_,i)=>i!==index))}>Quitar</button></li>)}</ul>}
         </div>
         <p>Firma del correo:</p><img src={signatureImage} alt="Firma de Mantenimiento AVIPAZ" style={{width:800,maxWidth:'100%',height:'auto'}}/>
-      </section>}
-      <div className="modal-actions"><button className="primary-action" type="submit" value="save">{busy?'Procesando…':'Aceptar'}</button>{showMail?<><button className="primary-action" type="submit" value="email">Aceptar y enviar correo de confirmación</button><button type="button" className="secondary-action" onClick={()=>setShowMail(false)}>Ocultar correo</button></>:<button type="button" className="secondary-action" onClick={()=>setShowMail(true)}>Aceptar y enviar correo…</button>}</div>
+        {uploadStage&&<p role="status">{uploadStage}</p>}
+        <div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowMail(false)}>Cancelar</button><button className="primary-action" type="submit" value="email" form={`requisition-receipt-${selected.id}`}>{busy?'Procesando…':'Aceptar y enviar correo de confirmación'}</button></div>
+      </fieldset></MailModal>}
+      <div className="modal-actions"><button className="primary-action" type="submit" value="save">{busy?'Procesando…':'Aceptar'}</button><button type="button" className="secondary-action" onClick={e=>{if(e.currentTarget.form?.reportValidity()){setError('');setShowMail(true)}}}>Aceptar y enviar correo…</button></div>
       <p>Ambas opciones guardan la recepción y la factura adjunta. Solo los materiales actualizan el inventario; los servicios y consumibles registran su cantidad y costo sin exigir repuesto.</p></fieldset></form>}
       {isAdmin&&<button type="button" className="danger" disabled={busy||editingBusy} onClick={()=>deleteRequisition(selected)}>Eliminar requisición y flujo</button>} <button type="button" disabled={busy} onClick={()=>setSelected(null)}>Cerrar detalle</button>
     </section>}
