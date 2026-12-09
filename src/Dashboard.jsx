@@ -18,7 +18,10 @@ import MachineElements from './MachineElements'
 import BusinessContacts from './BusinessContacts'
 import ContractorRegistry from './ContractorRegistry'
 import UserProfile from './UserProfile'
-import { Copy, LogOut, Package, Pencil, Plus, Trash2, Truck, Users, Wrench, X } from 'lucide-react'
+import { Boxes, CalendarClock, ClipboardList, Copy, Factory, FileBarChart, LogOut, Menu, Package, Pencil, Plus, Settings, Trash2, Truck, Users, Wrench, X } from 'lucide-react'
+import { initialSection, locate, navigationFor } from './navigation'
+
+const NAV_ICONS = { Boxes, CalendarClock, ClipboardList, Factory, FileBarChart, Settings }
 
 function requestError(data, fallback) {
   return Array.isArray(data.detail) ? 'Revisa los datos ingresados.' : data.detail || fallback
@@ -30,12 +33,19 @@ export default function Dashboard({ apiUrl, token, currentUser, onUserChange, on
   const [requestsAlertSlot, setRequestsAlertSlot] = useState(null)
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
-  const [selectedSection, setSection] = useState(currentUser.rol === 'OPERADOR' ? 'requests' : 'machines')
+  const [selectedSection, setSection] = useState(() => initialSection(currentUser, window.location.hash))
   const section = isOperator ? 'requests' : selectedSection
   const [historyMachineId, setHistoryMachineId] = useState('')
   const [machineElementsMachineId, setMachineElementsMachineId] = useState('')
-  const isAssetsSection = ['machines', 'element-types', 'machine-elements', 'events', 'plant-structure'].includes(section)
-  const isSparePartsSection = ['spare-parts', 'suppliers', 'categories', 'spare-reports', 'purchases', 'consumption', 'consumables', 'requisitions'].includes(section)
+  const navGroups = navigationFor(currentUser)
+  const current = locate(navGroups, section)
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => { if (window.location.hash !== `#${section}`) window.history.replaceState(null, '', `#${section}`) }, [section])
+  function go(target) {
+    setMessage(''); setHistoryMachineId(''); setMachineElementsMachineId('')
+    if (target === 'preventive') setPreventiveElement(null)
+    setSection(target); setMenuOpen(false)
+  }
   const [spareParts, setSpareParts] = useState([])
   const [warehouseStock, setWarehouseStock] = useState(null)
   const [stockError, setStockError] = useState('')
@@ -458,39 +468,29 @@ export default function Dashboard({ apiUrl, token, currentUser, onUserChange, on
     {isAdmin && openingBalancePart && <OpeningBalance key={openingBalancePart.spare_part_id} apiUrl={apiUrl} token={token} part={openingBalancePart} onClose={() => setOpeningBalancePart(null)} />}
     <header className="admin-header">
       <div className="brand"><span className="brand-mark"><Wrench size={22} /></span><span>Manteni</span></div>
-      <nav className="main-nav">
-        {['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol)&&<button className={section==='preventive'?'selected':''} onClick={()=>{setPreventiveElement(null);setSection('preventive')}}>Preventivos</button>}
-        {['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol)&&<button className={section==='calendar'?'selected':''} onClick={()=>{setMessage('');setSection('calendar')}}>Calendario</button>}
-        {['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol)&&<button className={section==='calibration'?'selected':''} onClick={()=>{setMessage('');setSection('calibration')}}>Calibración</button>}
-        <button className={section === 'requests' ? 'selected' : ''} onClick={() => { setMessage(''); setSection('requests') }}>Solicitudes</button>
-        {!isOperator && <button className={isAssetsSection ? 'selected' : ''} onClick={() => { setMessage(''); setSection('machines') }}>Activos</button>}
-        {!isOperator && <button className={isSparePartsSection ? 'selected' : ''} onClick={() => setSection('spare-parts')}>Repuestos</button>}
-        {isAdmin && <button className={section === 'users' ? 'selected' : ''} onClick={() => setSection('users')}>Usuarios</button>}
-      </nav>
+      {navGroups.length > 1 && <button type="button" className="menu-toggle" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={() => setMenuOpen(open => !open)}><Menu size={18} /> Menú</button>}
       <div className="admin-user"><span>{currentUser.nombre_completo || currentUser.nombre} · {currentUser.rol}</span><button className="logout-button" onClick={() => setShowProfile(true)}>Mi perfil</button><button className="logout-button" onClick={onLogout}><LogOut size={17} /> Salir</button></div>
     </header>
     <div className="alerts-access-bar">
-    <AlertsCenter canPreventives={['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol)} apiUrl={apiUrl} token={token} section={section} isOperator={isOperator} isAdmin={isAdmin} onRequestsSlot={setRequestsAlertSlot} onNavigate={setSection} onOpenChange={setAlertsOpen} />
+    <AlertsCenter canPreventives={['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol)} apiUrl={apiUrl} token={token} section={section} isOperator={isOperator} isAdmin={isAdmin} onRequestsSlot={setRequestsAlertSlot} onNavigate={go} onOpenChange={setAlertsOpen} />
     </div>
 
+    <div className={`app-layout${navGroups.length > 1 ? '' : ' no-sidebar'}`}>
+    {navGroups.length > 1 && <>
+      {menuOpen && <div className="sidebar-backdrop" role="presentation" onClick={() => setMenuOpen(false)} />}
+      <aside id="app-sidebar" className={`app-sidebar${menuOpen ? ' open' : ''}`} aria-label="Menú principal" onKeyDown={e => { if (e.key === 'Escape') setMenuOpen(false) }}>
+        {navGroups.map(group => { const Icon = NAV_ICONS[group.icon]; return <nav key={group.key} className="sidebar-group" aria-labelledby={`nav-${group.key}`}>
+          <h2 id={`nav-${group.key}`}>{Icon && <Icon size={16} aria-hidden="true" />}{group.label}</h2>
+          {group.items.map(item => <button key={item.section} type="button" aria-current={section === item.section ? 'page' : undefined} onClick={() => go(item.section)}>{item.label}</button>)}
+        </nav> })}
+      </aside>
+    </>}
     <section className="admin-content">
+      {current && navGroups.length > 1 && <p className="breadcrumb">{current.group.label} <span aria-hidden="true">›</span> <strong>{current.item.label}</strong></p>}
       <MaintenanceRequests alertContainer={requestsAlertSlot} alertsOpen={alertsOpen} apiUrl={apiUrl} token={token} currentUser={currentUser} open={section === 'requests'} onOpen={() => { setMessage(''); setSection('requests') }} />
-      {isAssetsSection && <nav className="spare-parts-nav" aria-label="Activos">
-        <button aria-current={section === 'plant-structure' ? 'page' : undefined} onClick={() => { setMessage(''); setSection('plant-structure') }}>Plantas y torres</button>
-        {[['machines', 'Máquinas'], ['machine-elements', 'Elementos de máquinas'], ['element-types', 'Tipos de elementos'], ['events', 'Intervenciones']].map(([value, label]) => <button key={value} aria-current={section === value ? 'page' : undefined} onClick={() => { setMessage(''); setHistoryMachineId(''); setMachineElementsMachineId(''); setSection(value) }}>{label}</button>)}
-      </nav>}
-      {isSparePartsSection && <nav className="spare-parts-nav" aria-label="Repuestos">
-        <button aria-current={section === 'spare-parts' ? 'page' : undefined} onClick={() => setSection('spare-parts')}>Inventario</button>
-        {[['purchases', 'Compras'], ['consumption', 'Consumos']].map(([value, label]) => <button key={value} aria-current={section === value ? 'page' : undefined} onClick={() => { setMessage(''); setHistoryMachineId(''); setSection(value) }}>{label}</button>)}
-        <button aria-current={section === 'consumables' ? 'page' : undefined} onClick={() => { setMessage(''); setSection('consumables') }}>Energía / consumibles</button>
-        <button aria-current={section === 'requisitions' ? 'page' : undefined} onClick={() => { setMessage(''); setSection('requisitions') }}>Requisiciones de compra</button>
-        <button aria-current={section === 'spare-reports' ? 'page' : undefined} onClick={() => { setMessage(''); setSection('spare-reports') }}>Consultas / PDF</button>
-        <button aria-current={section === 'suppliers' ? 'page' : undefined} onClick={() => setSection('suppliers')}>Proveedores</button>
-        {isAdmin && <button aria-current={section === 'categories' ? 'page' : undefined} onClick={() => setSection('categories')}>Categorías</button>}
-      </nav>}
        {section === 'calendar' && ['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol) ? <GeneralCalendar apiUrl={apiUrl} token={token} /> : section === 'calibration' && ['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol) ? <Calibration apiUrl={apiUrl} token={token} currentUser={currentUser} initialAction={calibrationAction} /> : section === 'preventive' ? <PreventiveMaintenance apiUrl={apiUrl} token={token} currentUser={currentUser} initialElement={preventiveElement}/> : section === 'requests' ? null : section === 'plant-structure' ? <PlantStructure apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'consumables' ? <Consumables apiUrl={apiUrl} token={token} isAdmin={isAdmin} suppliers={suppliers} /> : section === 'requisitions' ? <PurchaseRequisition apiUrl={apiUrl} token={token} currentUser={currentUser} /> : ['purchases', 'consumption', 'events'].includes(section) ? <PartsHistory key={`${section}-${historyMachineId}`} initialMachineId={historyMachineId} kind={section} apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'spare-reports' ? <SparePartReports apiUrl={apiUrl} token={token} /> : section === 'machine-elements' ? <MachineElements key={machineElementsMachineId} apiUrl={apiUrl} token={token} isAdmin={isAdmin} initialMachineId={machineElementsMachineId} canPreventives={['ADMIN','MECANICO','ELECTRICO','TECNICO'].includes(currentUser.rol)} /> : section === 'element-types' ? <MachineElementTypes apiUrl={apiUrl} token={token} isAdmin={isAdmin} /> : section === 'machines' ? <Machines apiUrl={apiUrl} token={token} isAdmin={isAdmin} onHistory={(machine) => { setHistoryMachineId(String(machine.machine_id)); setMessage(''); setSection('events') }} onElements={(machine) => { setMachineElementsMachineId(String(machine.machine_id)); setMessage(''); setSection('machine-elements') }} /> : section === 'spare-parts' ? <>
         <div className="page-heading"><div><p className="eyebrow">INVENTARIO</p><h1>Repuestos</h1><p>Catalogo, existencias y costos de repuestos.</p></div>{isAdmin && <button className="primary-action" onClick={() => openSparePartForm()}><Plus size={18} /> Nuevo repuesto</button>}</div>
-        <p>Stock de bodega: saldo inicial m?s compras menos consumos posteriores al corte, excluyendo anulados. Se actualiza cada 30 segundos.</p>{stockError && <p role="alert">{stockError}</p>}
+        <p>Stock de bodega: saldo inicial más compras menos consumos posteriores al corte, excluyendo anulados. Se actualiza cada 30 segundos.</p>{stockError && <p role="alert">{stockError}</p>}
         {userPlantError&&<p role="alert">{userPlantError}</p>}<div className="users-card table-scroll"><table><thead><tr>{isAdmin && <th>Acciones</th>}<th>Codigo</th><th>Categoria</th><th>Descripcion</th><th>Marca / Modelo</th><th>N.° parte</th><th>Unidad</th><th>Stock de bodega</th><th>Stock min. / max.</th><th>Costo unit.</th><th>Ubicacion</th><th>Estado</th><th>Imagen</th></tr></thead>
           <tbody>{spareParts.map((part) => <tr key={part.spare_part_id}>{isAdmin && <td className="row-actions"><button title="Proveedores" onClick={() => openPartSuppliers(part)}><Truck size={16} /></button><button title="Saldo inicial de bodega" aria-label={`Saldo inicial de ${part.internal_code}`} onClick={() => setOpeningBalancePart(part)}><Package size={16} /></button><button title="Duplicar repuesto" aria-label={`Duplicar ${part.internal_code}`} disabled={duplicatingSparePart !== null} onClick={() => duplicateSparePart(part)}><Copy size={16} /></button><button title="Editar" onClick={() => openSparePartForm(part)}><Pencil size={16} /></button><button className="danger" title="Eliminar" onClick={() => deleteSparePart(part)}><Trash2 size={16} /></button></td>}<td><strong>{part.internal_code}</strong>{/--copy(?:-\d+)?$/i.test(part.internal_code) && <span className="status-badge inactive" title="Pendiente de asignar un código interno definitivo">Copia</span>}</td><td>{sparePartCategories.find((category) => category.category_id === part.category_id)?.name || part.category_id}</td><td>{part.description}</td><td>{[part.brand, part.model].filter(Boolean).join(' / ') || '—'}</td><td>{part.part_number || '—'}</td><td>{part.unit_of_measure}</td><td><strong>{stockError ? 'No disponible' : warehouseStock?.[part.spare_part_id] == null ? 'Consultando?' : Number(warehouseStock[part.spare_part_id]).toLocaleString('es-EC', { maximumFractionDigits: 2 })}</strong></td><td>{part.minimum_stock} / {part.maximum_stock ?? '—'}</td><td>{part.unit_cost != null ? `$${Number(part.unit_cost).toFixed(4)}` : '—'}</td><td>{part.storage_location || '—'}</td><td><span className={`status-badge ${part.active ? 'active' : 'inactive'}`}>{part.active ? 'Activo' : 'Inactivo'}</span></td><td>{part.image_path ? <SparePartImage apiUrl={apiUrl} token={token} sparePartId={part.spare_part_id} fileName={part.internal_code} /> : <span className="no-image">Sin foto</span>}</td></tr>)}</tbody></table>{!loading && !spareParts.length && <p className="empty-state">No hay repuestos registrados.</p>}</div>
       </> : section === 'suppliers' ? <>
@@ -507,6 +507,7 @@ export default function Dashboard({ apiUrl, token, currentUser, onUserChange, on
       </>}
       <p className="admin-message" role="status">{loading ? 'Cargando...' : message}</p>
     </section>
+    </div>
 
     {isAdmin && showSparePartForm && <div className="modal-backdrop" role="presentation"><div className="motor-modal" role="dialog" aria-modal="true"><div className="modal-header"><div><p className="eyebrow">REPUESTO</p><h2>{editingSparePart ? 'Editar repuesto' : 'Nuevo repuesto'}</h2></div><button onClick={() => setShowSparePartForm(false)} aria-label="Cerrar"><X /></button></div>
       <form onSubmit={saveSparePart}><div className="motor-form-grid">
