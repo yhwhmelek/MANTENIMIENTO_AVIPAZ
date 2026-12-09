@@ -13,6 +13,16 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0)
   const [invoices,setInvoices]=useState([]),[pendingOnly,setPendingOnly]=useState(isAdmin)
   const [uploadStage,setUploadStage]=useState('')
+  const [documents,setDocuments]=useState(null),[documentsError,setDocumentsError]=useState('')
+  useEffect(()=>{
+    setDocuments(null);setDocumentsError('')
+    if(!selected||selected.status!=='RECIBIDA')return
+    const controller=new AbortController()
+    fetch(`${apiUrl}/requisiciones-compra/${selected.id}/documentos`,{headers:{Authorization:`Bearer ${token}`},signal:controller.signal})
+      .then(async r=>{if(!r.ok)throw new Error('No se pudo consultar la lista de documentos.');setDocuments(await r.json())})
+      .catch(e=>{if(e.name!=='AbortError')setDocumentsError(e.message)})
+    return()=>controller.abort()
+  },[selected?.id,selected?.status,apiUrl,token])
   const submitting=useRef(false)
   const [showMail,setShowMail]=useState(false),[message,setMessage]=useState('')
   const [mail,setMail]=useState({to:'',cc:'',subject:'',body:''})
@@ -169,8 +179,15 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     {!visibleRows.length&&!error&&<p>{pendingOnly?'No hay requisiciones pendientes de llegada.':'No hay requisiciones guardadas.'}</p>}
     {selected&&<section className="request-detail requisition-detail-popup"><h3>Requisición #{selected.id}</h3><p>{selected.requisition.department} · {selected.requisition.requester} · Entrega: {selected.requisition.urgent?'Urgente':selected.requisition.delivery_on}</p><p>Máquinas: {selected.requisition.machine_codes||'No aplica'}</p><p>{selected.requisition.observations}</p>
       {selected.requisition.items.map((item,i)=><p key={i}><strong>{i+1}. {item.description}</strong> · {item.quantity} {item.unit}<br/>{item.specifications}</p>)}
-      {selected.receipt?.invoice&&!selected.receipt?.invoices&&<button type="button" disabled={busy} onClick={downloadInvoice}>Descargar documento: {selected.receipt.invoice.filename}</button>}
-      {selected.receipt?.invoices?.filter(document=>document.id).map(document=><button key={document.id} type="button" disabled={busy} onClick={()=>downloadDocument(document)}>Descargar documento: {document.filename}</button>)}
+      <h4>Archivos de la requisición</h4>
+      <div className="request-toolbar">
+        <button type="button" disabled={busy} onClick={()=>excel(selected)}>Descargar Excel: Requisicion_{selected.id}.xlsx</button>
+        {selected.status==='RECIBIDA'&&documents===null&&!documentsError&&<span role="status">Cargando facturas y documentos…</span>}
+        {documents?.map(document=><button key={document.id} type="button" disabled={busy} onClick={()=>downloadDocument(document)}>Descargar factura / documento: {document.filename}</button>)}
+        {documents&&!documents.length&&<span>Esta requisición no tiene facturas ni documentos adjuntos.</span>}
+        {documentsError&&selected.receipt?.invoice&&!selected.receipt?.invoices&&<button type="button" disabled={busy} onClick={downloadInvoice}>Descargar documento: {selected.receipt.invoice.filename}</button>}
+        {documentsError&&selected.receipt?.invoices?.filter(document=>document.id).map(document=><button key={document.id} type="button" disabled={busy} onClick={()=>downloadDocument(document)}>Descargar documento: {document.filename}</button>)}
+      </div>
       {!showRequisitionMail&&<button type="button" className="secondary-action" disabled={busy} onClick={openRequisitionMail}>Enviar requisición por correo</button>}
       {showRequisitionMail&&<form className="request-detail" onSubmit={sendSavedRequisitionMail}><h3>Enviar requisición por correo</h3><p>Se adjuntará automáticamente el Excel de esta requisición. Puedes agregar archivos adicionales si lo necesitas.</p><div className="motor-form-grid">
         <label>Para *<input required value={requisitionMail.to} onChange={e=>setRequisitionMail(m=>({...m,to:e.target.value}))}/><select aria-label="Añadir contacto a Para" value="" onChange={e=>addRecipientToSaved('to',e.target.value)}><option value="">Añadir contacto a Para…</option>{contacts.map((contact,i)=><option key={`${contact.email}-${i}`} value={contact.email}>{contact.name} · {contact.email}</option>)}</select></label>

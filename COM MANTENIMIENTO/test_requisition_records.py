@@ -233,6 +233,18 @@ class RecordsTests(unittest.TestCase):
             self.endpoint('/requisiciones-compra/{record_id}/factura','GET')(7,user=1)
         self.assertEqual(error.exception.status_code,404)
 
+    def test_document_list_reads_stored_files(self):
+        self.cursor.execute.return_value.fetchone.return_value=('{}',None,None)
+        self.cursor.execute.return_value.fetchall.return_value=[(4,'factura.pdf','application/pdf',1200,'2026-01-02')]
+        documents=self.endpoint('/requisiciones-compra/{record_id}/documentos','GET')(7,user=1)
+        self.assertEqual(documents,[dict(id=4,filename='factura.pdf',media_type='application/pdf',size=1200,created_at='2026-01-02')])
+        self.assertIn('RequisitionId=?',self.cursor.execute.call_args.args[0])
+        self.assertNotIn('Content,',self.cursor.execute.call_args.args[0])
+        self.cursor.execute.return_value.fetchone.return_value=None
+        with self.assertRaises(HTTPException) as error:
+            self.endpoint('/requisiciones-compra/{record_id}/documentos','GET')(7,user=1)
+        self.assertEqual(error.exception.status_code,404)
+
 
     def test_edit_pending_adds_items_without_purchases(self):
         updated = self.requisition.model_copy(deep=True)

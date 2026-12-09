@@ -247,6 +247,16 @@ def register_requisition_records(app, connect, active_user, admin_user):
             'Content-Disposition': "attachment; filename*=UTF-8''" + quote(row[0], safe=''),
             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
+    @app.get('/requisiciones-compra/{record_id}/documentos')
+    def invoice_list(record_id: int, user: int = Depends(active_user)):
+        # Lista los documentos guardados en la tabla, aunque el JSON de recepción no tenga sus metadatos.
+        def operation(cursor):
+            get_record(cursor, record_id)
+            rows = cursor.execute('''SELECT InvoiceId,Filename,MediaType,DATALENGTH(Content),CreatedAt
+                FROM dbo.PurchaseRequisitionInvoices WHERE RequisitionId=? ORDER BY InvoiceId''', record_id).fetchall()
+            return [dict(id=r[0], filename=r[1], media_type=r[2], size=r[3], created_at=r[4]) for r in rows]
+        return transact(operation)
+
     @app.get('/requisiciones-compra/{record_id}/archivo')
     def download(record_id: int, user: int = Depends(active_user)):
         payload = transact(lambda cursor: get_record(cursor, record_id)[0])
