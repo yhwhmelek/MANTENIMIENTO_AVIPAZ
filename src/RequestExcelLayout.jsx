@@ -8,7 +8,7 @@ export default function RequestExcelLayout({row}){
   const values={A4:`NOMBRE DEL SOLICITANTE: ${short(row.requester_name,65)}`,E4:`FECHA: ${row.requested_at?.slice(0,10)||''}`,G4:`HORA: ${row.requested_at?.slice(11,16)||''}`,
     A6:improvement?`ÁREA SOLICITANTE: ${short(r.requesting_area,50)}`:`CÓDIGO: ${r.machine_code||''}`,
     C6:improvement?`CÓDIGO: ${r.machine_code||''}`:`ÁREA: ${short(r.area,50)}`,
-    E6:`PLANTA: ${short(r.plant_name||'No registrada',35)} · TORRE: ${short(r.tower_name||'No registrada',35)}\nEQUIPO / SISTEMA / ÁREA: ${short(r.target_area||r.machine_name,90)}`,
+    E6:`PLANTA: ${short(r.plant_name||'No registrada',35)} · UBICACIÓN: ${short(r.tower_name||'No registrada',35)}\nEQUIPO / SISTEMA / ÁREA: ${short(r.target_area||r.machine_name,90)}`,
     A8:`${improvement?'SITUACIÓN ACTUAL / PROBLEMA IDENTIFICADO':'DESCRIPCIÓN DE LA ANOMALÍA / DAÑO'}:\n${short(r.description,420)}`}
   const first=improvement?24:16,selected=improvement?28:20,preRow=improvement?34:26,official=preRow+1
   for(const [key,col] of [['n','A'],['i','C'],['c','F']]){

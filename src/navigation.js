@@ -21,7 +21,7 @@ export const NAV_GROUPS = [
     {section: 'calibration', label: 'Calibración', access: can.tech},
   ]},
   {key: 'assets', label: 'Activos', icon: 'Factory', items: [
-    {section: 'plant-structure', label: 'Plantas y torres', access: can.staff},
+    {section: 'plant-structure', label: 'Plantas y áreas', access: can.staff},
     {section: 'machines', label: 'Máquinas', access: can.staff},
     {section: 'machine-elements', label: 'Elementos de máquinas', access: can.staff},
     {section: 'events', label: 'Intervenciones', access: can.staff},

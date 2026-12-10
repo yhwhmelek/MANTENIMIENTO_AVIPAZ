@@ -90,9 +90,9 @@ export default function PrioritizedActivities({rows,plants,towers,plantFilter,se
       }))
       if(controller.signal.aborted){Object.values(photos).flat().filter(Boolean).forEach(url=>URL.revokeObjectURL(url));return}
       const plantName=plants.find(p=>String(p.plant_id)===String(plantFilter))?.name||'Todas'
-      const towerName=towerId==='SIN_TORRE'?'Sin torre':towers.find(t=>String(t.tower_id)===String(towerId))?.name||'Todas'
+      const towerName=towerId==='SIN_TORRE'?'Sin área':towers.find(t=>String(t.tower_id)===String(towerId))?.name||'Todas'
       setReport({rows:[...sorted],photos,createdAt:new Date().toLocaleString('es-EC'),
-        filters:`Planta: ${plantName} · Torre: ${towerName} · Prioridad: ${levels[level]|| (level==='SIN_VALIDAR'?'Sin validar':'Todas')} · Tipo: ${typeLabel[type]||'Todos'} · Estado: ${statusFilter?statusFilter.replaceAll('_',' '):'Todos los abiertos'}`})
+        filters:`Planta: ${plantName} · Área: ${towerName} · Prioridad: ${levels[level]|| (level==='SIN_VALIDAR'?'Sin validar':'Todas')} · Tipo: ${typeLabel[type]||'Todos'} · Estado: ${statusFilter?statusFilter.replaceAll('_',' '):'Todos los abiertos'}`})
       if(failed)setPrintError(`${failed} foto${failed===1?' no estuvo disponible':'s no estuvieron disponibles'} para el PDF.`)
     }catch(error){
       Object.values(photos).flat().filter(Boolean).forEach(url=>URL.revokeObjectURL(url))
@@ -107,7 +107,7 @@ export default function PrioritizedActivities({rows,plants,towers,plantFilter,se
     <div className="request-toolbar">
       <label>Estado<select value={activityStatus} onChange={e=>setActivityStatus(e.target.value)}><option value="">Todos</option><option value="PENDIENTE">Pendiente</option><option value="EN_PROCESO">En proceso</option><option value="POR_RECIBIR">Por recibir</option><option value="CERRADA">Cerrada</option></select></label>
       <label>Planta<select value={plantFilter} onChange={e=>{setPlantFilter(e.target.value);setTowerId('')}}><option value="">Todas</option>{plants.map(p=><option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}</select></label>
-      <label>Torre<select value={towerId} onChange={e=>setTowerId(e.target.value)}><option value="">Todas</option><option value="SIN_TORRE">Sin torre</option>{availableTowers.map(t=><option key={t.tower_id} value={t.tower_id}>{t.name}</option>)}</select></label>
+      <label>Área<select value={towerId} onChange={e=>setTowerId(e.target.value)}><option value="">Todas</option><option value="SIN_TORRE">Sin área</option>{availableTowers.map(t=><option key={t.tower_id} value={t.tower_id}>{t.name}</option>)}</select></label>
       <label>Prioridad<select value={level} onChange={e=>setLevel(e.target.value)}><option value="">Todas</option>{Object.entries(levels).map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="SIN_VALIDAR">Sin validar</option></select></label>
       <label>Tipo<select value={type} onChange={e=>setType(e.target.value)}><option value="">Todos</option>{Object.entries(typeLabel).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
       <label>Buscar solicitud<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="N.º de solicitud" /></label>

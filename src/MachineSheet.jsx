@@ -65,7 +65,7 @@ export default function MachineSheet({apiUrl, token, machine, currentUser, onClo
     <aside ref={dialog} tabIndex={-1} className="machine-sheet" role="dialog" aria-modal="true" aria-labelledby="machine-sheet-title" onKeyDown={event => { if (event.key === 'Escape') onClose() }}>
       <header className="machine-sheet-header">
         <div><p className="eyebrow">FICHA DE MÁQUINA</p><h2 id="machine-sheet-title">{machine.asset_code} · {machine.name}</h2>
-          <p>{[machine.plant_name, machine.tower_name, machine.area].filter(Boolean).join(' · ') || 'Sin ubicación asignada'} <span className={`sheet-chip status-${machine.status}`}>{STATUS[machine.status] || machine.status}</span>{machine.criticality && <span className="sheet-chip">Criticidad {machine.criticality.toLowerCase()}</span>}</p></div>
+          <p>{[machine.plant_name, machine.tower_name].filter(Boolean).join(' · ') || 'Sin ubicación asignada'} <span className={`sheet-chip status-${machine.status}`}>{STATUS[machine.status] || machine.status}</span>{machine.criticality && <span className="sheet-chip">Criticidad {machine.criticality.toLowerCase()}</span>}</p></div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Cerrar ficha"><X /></button>
       </header>
       <nav className="spare-parts-nav sheet-tabs" aria-label="Secciones de la ficha">{tabs.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}</button>)}</nav>
@@ -74,7 +74,7 @@ export default function MachineSheet({apiUrl, token, machine, currentUser, onClo
 
         {tab === 'data' && <div className="sheet-data">
           <dl className="sheet-fields">
-            {[['Fabricante', machine.manufacturer], ['Modelo', machine.model], ['Número de serie', machine.serial_number], ['Línea de producción', machine.production_line], ['Ubicación', machine.location], ['Instalación', machine.installation_date], ['Puesta en marcha', machine.commissioning_date]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{dash(value)}</dd></div>)}
+            {[['Fabricante', machine.manufacturer], ['Modelo', machine.model], ['Número de serie', machine.serial_number], ['Línea de producción', machine.production_line], ['Ubicación de referencia', machine.location], ['Instalación', machine.installation_date], ['Puesta en marcha', machine.commissioning_date]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{dash(value)}</dd></div>)}
             {machine.description && <div className="sheet-wide"><dt>Descripción</dt><dd>{machine.description}</dd></div>}
             {machine.notes && <div className="sheet-wide"><dt>Notas</dt><dd className="sheet-notes">{machine.notes}</dd></div>}
           </dl>

@@ -40,8 +40,24 @@ class PlantStructureTests(unittest.TestCase):
     def test_create_tower_keeps_selected_parent(self):
         self.cursor.execute.return_value.fetchone.side_effect=[(2,),(5,)]
         result=self.endpoint('/torres','POST')(TowerWrite(name='Torre 1',plant_id=2),usuario_id=9)
-        self.assertEqual(result,{'tower_id':5,'plant_id':2,'name':'Torre 1'})
+        self.assertEqual(result,{'tower_id':5,'plant_id':2,'name':'Torre 1','area_type':'TORRE'})
         self.connection.commit.assert_called_once()
+
+    def test_area_types(self):
+        self.assertEqual(TowerWrite(name='Bodega de micros',plant_id=1,area_type='BODEGA').area_type,'BODEGA')
+        with self.assertRaises(ValidationError):TowerWrite(name='X',plant_id=1,area_type='GALPON')
+        self.cursor.execute.return_value.fetchone.side_effect=[(1,),(9,)]
+        result=self.endpoint('/torres','POST')(TowerWrite(name='Planta externa',plant_id=1,area_type='PLANTA_EXTERNA'),usuario_id=9)
+        self.assertEqual(result['area_type'],'PLANTA_EXTERNA')
+        insert=next(call for call in self.cursor.execute.call_args_list if 'INSERT INTO dbo.Towers' in call.args[0])
+        self.assertEqual(insert.args[1:],(1,'Planta externa','PLANTA_EXTERNA'))
+
+    def test_update_area_saves_type(self):
+        self.cursor.execute.return_value.fetchone.return_value=(1,)
+        result=self.endpoint('/torres/{tower_id}','PUT')(8,TowerWrite(name='Despachos',plant_id=1,area_type='BODEGA'),usuario_id=9)
+        self.assertEqual(result,{'tower_id':8,'plant_id':1,'name':'Despachos','area_type':'BODEGA'})
+        update=next(call for call in self.cursor.execute.call_args_list if call.args[0].startswith('UPDATE dbo.Towers'))
+        self.assertEqual(update.args[1:],('Despachos','BODEGA',8))
 
     def test_cannot_move_tower_to_other_plant(self):
         self.cursor.execute.return_value.fetchone.return_value=(1,)

@@ -16,7 +16,7 @@ export default function PrioritizedActivitiesPrint({report}){
       const data=row.request_data,validation=data.priority_validation?.factors,plan=data.planning
       return <section className="priority-report-item" key={row.id}>
         <div className="priority-report-item-header"><h2>{index+1}. Solicitud #{row.id} · {typeLabel[data.maintenance_type]||data.maintenance_type}</h2><strong>{levels[row.priority?.level]||'Sin validar'}</strong></div>
-        <p><b>Planta:</b> {data.plant_name||'No registrada'} · <b>Torre:</b> {data.tower_name||'Sin torre'} · <b>Equipo o área:</b> {data.target_area||data.machine_name||'No registrado'}</p>
+        <p><b>Planta:</b> {data.plant_name||'No registrada'} · <b>Área:</b> {data.tower_name||'Sin área'} · <b>Equipo o área:</b> {data.target_area||data.machine_name||'No registrado'}</p>
         <p><b>Solicitante:</b> {data.source_requester||row.requester_name||'No registrado'} · <b>Fecha:</b> {date(row.requested_at)} · <b>Estado:</b> {row.status.replaceAll('_',' ')}</p>
         <p><b>Situación / actividad:</b> {data.description}</p>
         {data.maintenance_type==='MEJORA_TECNICA'&&<p><b>Propuesta:</b> {data.improvement_proposal||'Sin registrar'}</p>}

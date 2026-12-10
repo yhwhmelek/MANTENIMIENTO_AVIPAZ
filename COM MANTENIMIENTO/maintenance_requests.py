@@ -311,7 +311,7 @@ class ImprovementUpdate(StrictModel):
     @model_validator(mode='after')
     def validate_location(self):
         if self.machine_id is not None and self.tower_id is None:
-            raise ValueError('Selecciona la torre de la máquina')
+            raise ValueError('Selecciona el área de la máquina')
         if self.detected_at.tzinfo is not None or self.detected_at > local_now():
             raise ValueError('La fecha de detección debe ser una hora local pasada')
         return self
@@ -637,12 +637,12 @@ def register_maintenance_requests(app, connect, active_user, admin_user):
             if data.tower_id is not None:
                 tower = cursor.execute('SELECT Name FROM dbo.Towers WITH (HOLDLOCK) WHERE TowerId=? AND PlantId=?', data.tower_id, data.plant_id).fetchone()
                 if not tower:
-                    raise HTTPException(422, 'La torre no pertenece a la planta')
+                    raise HTTPException(422, 'El área no pertenece a la planta')
             machine = None
             if data.machine_id is not None:
                 machine = cursor.execute('SELECT AssetCode, Name, Area FROM dbo.Machines WITH (HOLDLOCK) WHERE MachineId=? AND TowerId=?', data.machine_id, data.tower_id).fetchone()
                 if not machine:
-                    raise HTTPException(422, 'La máquina no pertenece a la torre')
+                    raise HTTPException(422, 'La máquina no pertenece al área')
             payload.update(data.model_dump(mode='json', exclude={'image_data', 'remove_image_paths'}))
             payload.update(plant_name=location[0], tower_name=tower[0] if tower else None,
                            machine_code=machine[0] if machine else 'N/A',
@@ -744,15 +744,15 @@ def register_maintenance_requests(app, connect, active_user, admin_user):
             if data.tower_id is not None:
                 location = cursor.execute('SELECT p.Name, t.Name FROM dbo.Towers t WITH (HOLDLOCK) JOIN dbo.Plants p WITH (HOLDLOCK) ON p.PlantId=t.PlantId WHERE t.TowerId=? AND p.PlantId=?', data.tower_id, data.plant_id).fetchone()
                 if not location:
-                    raise HTTPException(422, 'La torre no pertenece a la planta seleccionada')
+                    raise HTTPException(422, 'El área no pertenece a la planta seleccionada')
                 if data.machine_id is not None and not cursor.execute('SELECT MachineId FROM dbo.Machines WITH (HOLDLOCK) WHERE MachineId=? AND TowerId=?', data.machine_id, data.tower_id).fetchone():
-                    raise HTTPException(422, 'La maquina no pertenece a la torre seleccionada')
+                    raise HTTPException(422, 'La máquina no pertenece al área seleccionada')
             elif data.plant_id is not None:
                 location = cursor.execute('SELECT Name, NULL FROM dbo.Plants WITH (HOLDLOCK) WHERE PlantId=?', data.plant_id).fetchone()
                 if not location:
                     raise HTTPException(422, 'La planta seleccionada no existe')
                 if data.machine_id is not None:
-                    raise HTTPException(422, 'Selecciona la torre de la máquina')
+                    raise HTTPException(422, 'Selecciona el área de la máquina')
             payload = data.model_dump(mode='json', exclude={'image_data'})
             payload['recorded_at'] = local_now().isoformat()
             if location:

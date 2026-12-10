@@ -9,8 +9,8 @@ import MachineSheet from './MachineSheet'
 const fields = [
   ['asset_code', 'Código del activo', 50, true], ['name', 'Nombre', 200, true],
   ['manufacturer', 'Fabricante', 100], ['model', 'Modelo', 100],
-  ['serial_number', 'Número de serie', 100], ['area', 'Área', 100],
-  ['production_line', 'Línea de producción', 100], ['location', 'Ubicación', 200],
+  ['serial_number', 'Número de serie', 100], ['production_line', 'Línea de producción', 100],
+  ['location', 'Ubicación de referencia', 200, false, 'Ej.: junto al molino, junto a la puerta de ingreso'],
 ]
 const statuses = { ACTIVA: 'Activa', PARADA: 'Parada', MANTENIMIENTO: 'Mantenimiento', FUERA_SERVICIO: 'Fuera de servicio' }
 
@@ -57,7 +57,7 @@ export default function Machines({ apiUrl, token, isAdmin, currentUser, onHistor
     Promise.all(['/plantas','/torres'].map(async path => {
       const response = await fetch(`${apiUrl}${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
       const data = await response.json()
-      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo cargar plantas y torres.')
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo cargar plantas y áreas.')
       return data
     })).then(([p,t]) => { setPlants(p); setTowers(t); setStructureReady(true) })
       .catch(err => { if (err.name !== 'AbortError') setStructureError(err.message) })
@@ -77,6 +77,8 @@ export default function Machines({ apiUrl, token, isAdmin, currentUser, onHistor
     const form = new FormData(event.currentTarget)
     const payload = Object.fromEntries([...form.entries()].map(([key, value]) => [key, value.trim() || null]))
     payload.tower_id = selectedTower ? Number(selectedTower) : null
+    // El antiguo campo de texto «Área» ya no se edita (lo reemplaza el área de la planta); se conserva el valor guardado.
+    payload.area = editing?.area ?? null
     if (!payload.asset_code || !payload.name) { setError('El código y el nombre son obligatorios.'); return }
     setSaving(true)
     setError('')
@@ -134,20 +136,20 @@ export default function Machines({ apiUrl, token, isAdmin, currentUser, onHistor
     {partsMachine && <MachineSpareParts key={partsMachine.machine_id} apiUrl={apiUrl} token={token} machine={partsMachine} isAdmin={isAdmin} onClose={() => setPartsMachine(null)} />}
     <div className="page-heading"><div><p className="eyebrow">ACTIVOS</p><h1>Máquinas</h1><p>Inventario de máquinas y datos de operación.</p></div>{isAdmin && <button className="primary-action" onClick={() => openForm()}><Plus size={18} /> Nueva máquina</button>}</div>
     {structureError && <p role="alert">{structureError}</p>}
-    <div className="motor-form-grid report-filters"><label>Planta<select value={plantFilter} onChange={e=>{setPlantFilter(e.target.value);setTowerFilter('')}}><option value="">Todas las plantas</option><option value="unassigned">Sin asignar</option>{plants.map(p=><option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}</select></label><label>Torre<select value={towerFilter} disabled={!plantFilter || plantFilter==='unassigned'} onChange={e=>setTowerFilter(e.target.value)}><option value="">Todas las torres</option>{towers.filter(t=>String(t.plant_id)===plantFilter).map(t=><option key={t.tower_id} value={t.tower_id}>{t.name}</option>)}</select></label></div>
+    <div className="motor-form-grid report-filters"><label>Planta<select value={plantFilter} onChange={e=>{setPlantFilter(e.target.value);setTowerFilter('')}}><option value="">Todas las plantas</option><option value="unassigned">Sin asignar</option>{plants.map(p=><option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}</select></label><label>Área<select value={towerFilter} disabled={!plantFilter || plantFilter==='unassigned'} onChange={e=>setTowerFilter(e.target.value)}><option value="">Todas las áreas</option>{towers.filter(t=>String(t.plant_id)===plantFilter).map(t=><option key={t.tower_id} value={t.tower_id}>{t.name}</option>)}</select></label></div>
     <div className="motor-form-grid report-filters"><label>Buscar máquina por nombre<input type="search" value={nameSearch} onChange={event => setNameSearch(event.target.value)} placeholder="Escribe parte del nombre…" /></label></div>
-    <div className="users-card machines-table"><table><thead><tr>{isAdmin && <th>Acciones</th>}<th>Módulos</th><th>Código</th><th>Nombre</th><th>Planta</th><th>Torre</th><th>Fabricante / Modelo</th><th>Serie</th><th>Área / Línea</th><th>Ubicación</th><th>Criticidad</th><th>Estado</th></tr></thead><tbody>{visibleMachines.map((machine) => <tr key={machine.machine_id}>
+    <div className="users-card machines-table"><table><thead><tr>{isAdmin && <th>Acciones</th>}<th>Módulos</th><th>Código</th><th>Nombre</th><th>Planta</th><th>Área</th><th>Fabricante / Modelo</th><th>Serie</th><th>Línea de producción</th><th>Ubicación</th><th>Criticidad</th><th>Estado</th></tr></thead><tbody>{visibleMachines.map((machine) => <tr key={machine.machine_id}>
       {isAdmin && <td className="row-actions"><button title="Editar máquina" aria-label={`Editar ${machine.asset_code}`} disabled={deleting !== null} onClick={() => openForm(machine)}><Pencil size={16} /></button><button className="danger" title="Eliminar máquina" aria-label={`Eliminar ${machine.asset_code}`} disabled={deleting !== null} onClick={() => deleteMachine(machine)}><Trash2 size={16} /></button></td>}
-      <td className="machine-modules"><button className="primary-action" onClick={() => setSheetMachine(machine)} aria-label={`Ver ficha de ${machine.asset_code}`}>Ver ficha</button><button className="secondary-action" onClick={() => onHistory(machine)}>Intervenciones</button><button className="secondary-action" onClick={() => onElements(machine)}>Añadir elemento</button><button className="secondary-action" onClick={() => setPartsMachine(machine)} aria-label={`Ver repuestos de ${machine.asset_code}`}>Ver repuestos</button></td><td><button type="button" className="link-button machine-sheet-link" onClick={() => setSheetMachine(machine)}><strong>{machine.asset_code}</strong></button></td><td>{machine.name}</td><td>{machine.plant_name || 'Sin asignar'}</td><td>{machine.tower_name || 'Sin asignar'}</td><td>{[machine.manufacturer, machine.model].filter(Boolean).join(' / ') || '—'}</td><td>{machine.serial_number || '—'}</td><td>{[machine.area, machine.production_line].filter(Boolean).join(' / ') || '—'}</td><td>{machine.location || '—'}</td><td>{machine.criticality || 'Sin definir'}</td><td>{statuses[machine.status] || machine.status}</td>
+      <td className="machine-modules"><button className="primary-action" onClick={() => setSheetMachine(machine)} aria-label={`Ver ficha de ${machine.asset_code}`}>Ver ficha</button><button className="secondary-action" onClick={() => onHistory(machine)}>Intervenciones</button><button className="secondary-action" onClick={() => onElements(machine)}>Añadir elemento</button><button className="secondary-action" onClick={() => setPartsMachine(machine)} aria-label={`Ver repuestos de ${machine.asset_code}`}>Ver repuestos</button></td><td><button type="button" className="link-button machine-sheet-link" onClick={() => setSheetMachine(machine)}><strong>{machine.asset_code}</strong></button></td><td>{machine.name}</td><td>{machine.plant_name || 'Sin asignar'}</td><td>{machine.tower_name || 'Sin asignar'}</td><td>{[machine.manufacturer, machine.model].filter(Boolean).join(' / ') || '—'}</td><td>{machine.serial_number || '—'}</td><td>{machine.production_line || '—'}</td><td>{machine.location || '—'}</td><td>{machine.criticality || 'Sin definir'}</td><td>{statuses[machine.status] || machine.status}</td>
     </tr>)}</tbody></table>{!loading && !message && !machines.length && <p className="empty-state">No hay máquinas registradas.</p>}</div>
     <p className="admin-message" role="status">{loading ? 'Cargando máquinas...' : message}</p>
     {isAdmin && showForm && <div className="modal-backdrop"><div className="motor-modal" role="dialog" aria-modal="true" aria-labelledby="machine-form-title">
       <div className="modal-header"><h2 id="machine-form-title">{editing ? 'Editar máquina' : 'Nueva máquina'}</h2><button onClick={closeForm} disabled={saving} aria-label="Cerrar"><X /></button></div>
       <form onSubmit={saveMachine}><div className="motor-form-grid">
         <label>Planta<select value={selectedPlant} disabled={!structureReady || saving} onChange={e=>{setSelectedPlant(e.target.value);setSelectedTower('')}}><option value="">Sin asignar</option>{plants.map(p=><option key={p.plant_id} value={p.plant_id}>{p.name}</option>)}</select></label>
-        <label>Torre<select value={selectedTower} disabled={!structureReady || !selectedPlant || saving} required={!!selectedPlant} onChange={e=>setSelectedTower(e.target.value)}><option value="">Selecciona una torre</option>{towers.filter(t=>String(t.plant_id)===selectedPlant).map(t=><option key={t.tower_id} value={t.tower_id}>{t.name}</option>)}</select></label>
-        <p className="full-field field-help">Cada máquina pertenece a una torre. Puedes crear más plantas y torres desde Activos › Plantas y torres.</p>
-        {fields.map(([name, label, maxLength, required]) => <label key={name}>{label}{required ? ' *' : ''}<input name={name} defaultValue={editing?.[name] ?? ''} maxLength={maxLength} required={required} autoFocus={name === 'asset_code'} /></label>)}
+        <label>Área<select value={selectedTower} disabled={!structureReady || !selectedPlant || saving} required={!!selectedPlant} onChange={e=>setSelectedTower(e.target.value)}><option value="">Selecciona un área</option>{towers.filter(t=>String(t.plant_id)===selectedPlant).map(t=><option key={t.tower_id} value={t.tower_id}>{t.name}</option>)}</select></label>
+        <p className="full-field field-help">Cada máquina pertenece a un área (torre, bodega, planta externa o sector). Puedes crear más plantas y áreas desde Activos › Plantas y áreas.</p>
+        {fields.map(([name, label, maxLength, required, placeholder]) => <label key={name}>{label}{required ? ' *' : ''}<input name={name} defaultValue={editing?.[name] ?? ''} maxLength={maxLength} required={required} placeholder={placeholder} autoFocus={name === 'asset_code'} /></label>)}
         <label>Fecha de instalación<input name="installation_date" type="date" defaultValue={editing?.installation_date || ''} /></label>
         <label>Fecha de puesta en marcha<input name="commissioning_date" type="date" defaultValue={editing?.commissioning_date || ''} /></label>
         <label>Criticidad<select name="criticality" defaultValue={editing?.criticality || ''}><option value="">Sin definir</option><option value="BAJA">Baja</option><option value="MEDIA">Media</option><option value="ALTA">Alta</option><option value="CRITICA">Crítica</option></select></label>

@@ -41,7 +41,7 @@ class RequisitionItem(TextModel):
         if self.item_type not in ('MATERIAL', 'MATERIAL_LIBRE') and self.spare_part_id is not None:
             raise ValueError('Un servicio o consumible no debe vincularse a un repuesto')
         if self.item_type not in ('MATERIAL', 'MATERIAL_LIBRE') and any(value is not None for value in (self.tower_id, self.machine_id)):
-            raise ValueError('Un servicio o consumible no debe vincularse a torre o maquina')
+            raise ValueError('Un servicio o consumible no debe vincularse a un área o máquina')
         if self.item_type == 'MATERIAL_LIBRE' and self.spare_part_id is not None:
             raise ValueError('El material sin inventario no debe vincularse a un repuesto')
         if self.item_type == 'MATERIAL_LIBRE' and self.supplier_id is None:
@@ -116,7 +116,7 @@ def machine_locations(data: RequisitionWrite, connect):
                 WHERE UPPER(m.AssetCode) IN ({placeholders})
             ''', *(code.upper() for code in codes)).fetchall()
     except (pyodbc.Error, RuntimeError):
-        raise HTTPException(503, 'No se pudo consultar la planta y torre de las maquinas')
+        raise HTTPException(503, 'No se pudo consultar la planta y el área de las máquinas')
     locations = {str(code).upper(): (plant, tower) for code, plant, tower in rows}
     lines = []
     for code in codes:
