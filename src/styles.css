@@ -653,3 +653,7 @@ body>.schedule-report-document{display:none}
 .report-card p { flex: 1; margin: 0; color: #5b6f66; font-size: 14px; }
 .report-card .secondary-action { align-self: flex-start; }
 @media (prefers-reduced-motion: reduce) { .report-card { transition: none; } }
+
+/* Filtro rápido aplicado desde el panel de inicio */
+.request-quick-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 12px 0; padding: 10px 14px; border: 1px solid #f0c36d; border-left: 4px solid #d9911a; border-radius: 8px; background: #fff8e8; color: #4a3412; }
+.request-quick-filter .secondary-action { margin: 0; }

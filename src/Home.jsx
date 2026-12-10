@@ -13,6 +13,7 @@ const openRequest = id => window.dispatchEvent(new CustomEvent('maintenance-open
 export default function Home({apiUrl, token, currentUser, onNavigate}) {
   const tech = TECH_ROLES.includes(currentUser.rol)
   const isAdmin = currentUser.rol === 'ADMIN'
+  const [overdueOnly, setOverdueOnly] = useState(false)
   const [data, setData] = useState({}), [errors, setErrors] = useState([]), [loading, setLoading] = useState(true), [updatedAt, setUpdatedAt] = useState(null)
 
   const load = useCallback(async signal => {
@@ -51,15 +52,17 @@ export default function Home({apiUrl, token, currentUser, onNavigate}) {
   const upcoming = useMemo(() => upcomingPlans(data.catalog, data.machines, today), [data.catalog, data.machines, today])
   const meters = useMemo(() => hourMeters(data.hours, data.machines), [data.hours, data.machines])
   const overdue = upcoming.filter(item => item.days < 0).length + meters.filter(item => item.state === 'VENCIDO').length
+  const shownUpcoming = overdueOnly ? upcoming.filter(item => item.days < 0) : upcoming
+  const shownMeters = overdueOnly ? meters.filter(item => item.state === 'VENCIDO') : meters
 
   const kpis = [
-    {key: 'pending', label: 'Solicitudes pendientes', value: summary.pending, icon: Inbox, go: 'requests'},
-    {key: 'progress', label: 'Trabajos en proceso', value: summary.inProgress, icon: Wrench, go: 'requests'},
-    {key: 'receive', label: 'Por recibir conforme', value: summary.toReceive, icon: ClipboardCheck, go: 'requests'},
-    {key: 'urgent', label: 'Prioridad alta o crítica', value: summary.urgent, icon: AlertTriangle, go: 'requests', tone: summary.urgent ? 'danger' : ''},
-    tech && {key: 'overdue', label: 'Preventivos vencidos', value: overdue, icon: Hourglass, go: 'calendar', tone: overdue ? 'danger' : ''},
-    {key: 'stock', label: 'Repuestos bajo mínimo', value: data.stock?.length ?? '—', icon: PackageX, go: 'spare-parts', tone: data.stock?.length ? 'warning' : ''},
-    isAdmin && {key: 'requisitions', label: 'Requisiciones sin recibir', value: data.requisitions?.count ?? '—', icon: ShoppingCart, go: 'requisitions'},
+    {key: 'pending', label: 'Solicitudes pendientes', value: summary.pending, icon: Inbox, open: () => onNavigate('requests', {requestFilter: {status: 'PENDIENTE', label: 'Solicitudes pendientes'}})},
+    {key: 'progress', label: 'Trabajos en proceso', value: summary.inProgress, icon: Wrench, open: () => onNavigate('requests', {requestFilter: {status: 'EN_PROCESO', label: 'Trabajos en proceso'}})},
+    {key: 'receive', label: 'Por recibir conforme', value: summary.toReceive, icon: ClipboardCheck, open: () => onNavigate('requests', {requestFilter: {status: 'POR_RECIBIR', label: 'Por recibir conforme'}})},
+    {key: 'urgent', label: 'Prioridad alta o crítica', value: summary.urgent, icon: AlertTriangle, tone: summary.urgent ? 'danger' : '', open: () => onNavigate('requests', {requestFilter: {urgent: true, label: 'Prioridad alta o crítica (abiertas)'}})},
+    tech && {key: 'overdue', label: 'Preventivos vencidos', value: overdue, icon: Hourglass, tone: overdue ? 'danger' : '', open: () => { setOverdueOnly(true); setTimeout(() => document.getElementById('home-preventives')?.scrollIntoView({behavior: 'smooth', block: 'start'}), 0) }},
+    {key: 'stock', label: 'Repuestos bajo mínimo', value: data.stock?.length ?? '—', icon: PackageX, tone: data.stock?.length ? 'warning' : '', open: () => onNavigate('spare-parts', Array.isArray(data.stock) ? {lowStockIds: data.stock.map(part => part.spare_part_id)} : {})},
+    isAdmin && {key: 'requisitions', label: 'Requisiciones sin recibir', value: data.requisitions?.count ?? '—', icon: ShoppingCart, open: () => onNavigate('requisitions', {requisitionView: 'list'})},
   ].filter(Boolean)
 
   const name = (currentUser.nombre_completo || currentUser.nombre || '').split(' ')[0]
@@ -70,10 +73,11 @@ export default function Home({apiUrl, token, currentUser, onNavigate}) {
       <button type="button" className="secondary-action home-refresh" onClick={reload} disabled={loading}><RefreshCw size={16} aria-hidden="true" /> {loading ? 'Actualizando…' : `Actualizado ${updatedAt ? updatedAt.toLocaleTimeString('es-EC', {hour: '2-digit', minute: '2-digit'}) : ''}`}</button></div>
     {errors.length > 0 && <p className="home-warning" role="alert">No se pudieron cargar: {errors.join(', ')}. El resto del panel está actualizado.</p>}
 
-    <div className="home-kpis">{kpis.map(({key, label, value, icon: Icon, go, tone}) =>
-      <button key={key} type="button" className={`home-kpi${tone ? ` ${tone}` : ''}`} onClick={() => onNavigate(go)}>
+    <div className="home-kpis">{kpis.map(({key, label, value, icon: Icon, open, tone}) =>
+      <button key={key} type="button" className={`home-kpi${tone ? ` ${tone}` : ''}`} onClick={open}>
         <Icon size={20} aria-hidden="true" /><strong>{loading && !updatedAt ? '…' : value}</strong><span>{label}</span>
       </button>)}</div>
+    {overdueOnly && <div id="home-preventives" className="request-quick-filter" role="status"><span>Filtro: <strong>Preventivos vencidos</strong> · {overdue} (calendario y horómetros)</span><button type="button" className="secondary-action" onClick={() => setOverdueOnly(false)}>Quitar filtro</button></div>}
 
     <div className="home-grid">
       <article className="home-card">
@@ -87,23 +91,23 @@ export default function Home({apiUrl, token, currentUser, onNavigate}) {
       {tech && <article className="home-card">
         <header><h2><CalendarClock size={18} aria-hidden="true" /> Próximos 14 días</h2><button type="button" className="link-button" onClick={() => onNavigate('calendar')}>Abrir calendario</button></header>
         <p className="home-note">Preventivos por calendario aún no publicados, incluidos los atrasados.</p>
-        {upcoming.length ? <ul className="home-list">{upcoming.slice(0, 10).map(item => <li key={item.id}>
+        {shownUpcoming.length ? <ul className="home-list">{shownUpcoming.slice(0, overdueOnly ? shownUpcoming.length : 10).map(item => <li key={item.id}>
           <span className={`home-badge${item.days < 0 ? ' danger' : item.days <= 2 ? ' warning' : ''}`}>{whenLabel(item.days)}</span>
           <div><strong>{item.activity}</strong><small>{item.target} · {shortDate(item.date)}</small></div>
-        </li>)}</ul> : <p className="empty-state">Sin preventivos en los próximos 14 días.</p>}
-        {upcoming.length > 10 && <button type="button" className="link-button" onClick={() => onNavigate('calendar')}>Ver los {upcoming.length} en el calendario</button>}
+        </li>)}</ul> : <p className="empty-state">{overdueOnly ? 'No hay preventivos por calendario vencidos.' : 'Sin preventivos en los próximos 14 días.'}</p>}
+        {!overdueOnly && upcoming.length > 10 && <button type="button" className="link-button" onClick={() => onNavigate('calendar')}>Ver los {upcoming.length} en el calendario</button>}
       </article>}
 
       {tech && <article className="home-card home-card-wide">
         <header><h2><Gauge size={18} aria-hidden="true" /> Horómetros</h2><button type="button" className="link-button" onClick={() => onNavigate('preventive')}>Registrar lectura</button></header>
         <p className="home-note">Avance hacia el próximo mantenimiento por horas, según la última lectura registrada.</p>
-        {meters.length ? <ul className="home-meters">{meters.slice(0, 8).map(item => <li key={item.key}>
+        {shownMeters.length ? <ul className="home-meters">{shownMeters.slice(0, overdueOnly ? shownMeters.length : 8).map(item => <li key={item.key}>
           <div className="home-meter-head"><strong>{item.machine}</strong><span className={`home-badge state-${item.state}`}>{STATE_LABELS[item.state] || item.state}</span></div>
           <small>{item.activity}</small>
           <div className="home-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.percent} aria-label={`${item.machine}: ${item.percent}%`}><span className={`state-${item.state}`} style={{width: `${item.percent}%`}} /></div>
           <small>{item.current == null ? 'Sin lectura registrada' : `${item.current} h de ${item.target} h · ${item.remaining < 0 ? `excedido ${-item.remaining} h` : `faltan ${item.remaining} h`}`}</small>
-        </li>)}</ul> : <p className="empty-state">No hay planes por horas activos.</p>}
-        {meters.length > 8 && <p className="home-note">Se muestran los 8 más urgentes de {meters.length}.</p>}
+        </li>)}</ul> : <p className="empty-state">{overdueOnly ? 'No hay horómetros vencidos.' : 'No hay planes por horas activos.'}</p>}
+        {!overdueOnly && meters.length > 8 && <p className="home-note">Se muestran los 8 más urgentes de {meters.length}.</p>}
       </article>}
     </div>
   </section>
