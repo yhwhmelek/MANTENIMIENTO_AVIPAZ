@@ -47,4 +47,6 @@ En el detalle, los administradores pueden usar **Corregir costos** para cambiar 
 
 El tipo de requisición **Energía / consumibles** permite registrar GLP, diésel, gasolina, energía eléctrica, agua y otros consumibles que no ingresan al inventario de repuestos. Cada ítem conserva su descripción, cantidad, unidad y especificaciones; al confirmar la recepción se registra el costo sin crear existencias ni movimientos de stock.
 
+El precio por defecto de cada consumible es el **Precio actual** de su proveedor en el catálogo (Energía y consumibles → proveedores del consumible). Al elegir el proveedor en la requisición, el **Precio unitario estimado** se llena con ese valor y puede cambiarse si el precio varió; se guarda en el ítem (`unit_price`) sin modificar el catálogo. Al confirmar la llegada, el precio unitario de la recepción se precarga con ese estimado y sigue siendo editable.
+
 ## Referencia del generador de documentos

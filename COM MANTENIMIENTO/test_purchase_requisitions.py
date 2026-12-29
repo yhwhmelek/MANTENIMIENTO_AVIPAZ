@@ -103,4 +103,25 @@ class RequisitionTests(unittest.TestCase):
         self.assertTrue(result.body.startswith(b'PK'))
 
 
+
+class ConsumablePriceTests(unittest.TestCase):
+    def payload(self, **item):
+        return dict(department='Mantenimiento', requester='Prueba', requested_on='2026-12-01', urgent=True,
+                    items=[dict(item_type='CONSUMIBLE', consumable_id=1, supplier_id=2, description='Diesel',
+                                quantity=100, unit='GAL') | item])
+
+    def test_estimated_price_is_optional_and_kept(self):
+        from decimal import Decimal
+        from purchase_requisitions import RequisitionWrite
+        self.assertIsNone(RequisitionWrite(**self.payload()).items[0].unit_price, 'requisiciones antiguas siguen siendo validas')
+        saved = RequisitionWrite(**self.payload(unit_price='1.7990'))
+        self.assertEqual(saved.items[0].unit_price, Decimal('1.7990'))
+        self.assertEqual(RequisitionWrite.model_validate_json(saved.model_dump_json()), saved)
+
+    def test_negative_price_rejected(self):
+        from pydantic import ValidationError
+        from purchase_requisitions import RequisitionWrite
+        with self.assertRaises(ValidationError):
+            RequisitionWrite(**self.payload(unit_price=-1))
+
 if __name__=='__main__':unittest.main()

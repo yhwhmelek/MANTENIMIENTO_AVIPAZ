@@ -35,6 +35,8 @@ class RequisitionItem(TextModel):
     quantity: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     unit: str = Field(min_length=1, max_length=20)
     specifications: str = Field(default='', max_length=500)
+    # Precio estimado (por defecto el del catalogo); el real se confirma en la recepcion.
+    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
 
     @model_validator(mode='after')
     def service_without_stock(self):
