@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { priceText } from './unitPrice'
 import { createPortal } from 'react-dom'
 
 const paths = { purchases: '/compras-repuestos', consumption: '/consumos-repuestos', events: '/intervenciones' }
@@ -12,7 +13,7 @@ function Select({ name, label, form, setForm, options, required = true }) {
 }
 function HistoryTable({ rows, kind, onVoid, onDelete, busy }) {
   return <table><thead><tr><th>Fecha</th>{kind === 'events' ? <><th>Equipo</th><th>Tipo</th><th>Descripción</th></> : <><th>Repuesto</th><th>{kind === 'purchases' ? 'Proveedor / Documento' : 'Intervención / Equipo'}</th><th>Cantidad</th><th>{kind === 'purchases' ? 'Costo unitario / Total' : 'Posición / Horas del retirado'}</th><th>Notas / Estado</th>{onVoid && <th>Acciones</th>}</>}</tr></thead>
-    <tbody>{rows.map(row => <tr key={row.id ?? row.maintenance_event_id}><td>{row.occurred_on || row.performed_on}</td>{kind === 'events' ? <><td>{row.machine_code} / {row.element_code || 'General'}</td><td>{row.maintenance_type}</td><td>#{row.maintenance_event_id} · {row.description}</td></> : <><td>{row.internal_code}<br />{row.description}</td><td>{kind === 'purchases' ? <>{row.supplier_name}<br />{row.document_number}</> : <>#{row.maintenance_event_id} · {row.machine_code}<br />{row.element_code || 'General'} · {row.maintenance_type}</>}</td><td>{row.quantity} {row.unit_of_measure}</td><td>{kind === 'purchases' ? <>{row.unit_cost} {row.currency}<br />Total: {row.total} {row.currency}</> : <>{row.position || '—'}<br />{row.life_hours == null ? 'Sin medición' : `${row.life_hours} h`}</>}</td><td>{row.notes || '—'}<br />{row.voided_at ? `Anulado: ${row.void_reason}` : 'Vigente'}</td>{onVoid && <td>{!row.voided_at && <button className="secondary-action" onClick={() => onVoid(row)}>Anular</button>}</td>}</>}</tr>)}</tbody></table>
+    <tbody>{rows.map(row => <tr key={row.id ?? row.maintenance_event_id}><td>{row.occurred_on || row.performed_on}</td>{kind === 'events' ? <><td>{row.machine_code} / {row.element_code || 'General'}</td><td>{row.maintenance_type}</td><td>#{row.maintenance_event_id} · {row.description}</td></> : <><td>{row.internal_code}<br />{row.description}</td><td>{kind === 'purchases' ? <>{row.supplier_name}<br />{row.document_number}</> : <>#{row.maintenance_event_id} · {row.machine_code}<br />{row.element_code || 'General'} · {row.maintenance_type}</>}</td><td>{row.quantity} {row.unit_of_measure}</td><td>{kind === 'purchases' ? <>{priceText(row.unit_cost)} {row.currency}<br />Total: {row.total} {row.currency}</> : <>{row.position || '—'}<br />{row.life_hours == null ? 'Sin medición' : `${row.life_hours} h`}</>}</td><td>{row.notes || '—'}<br />{row.voided_at ? `Anulado: ${row.void_reason}` : 'Vigente'}</td>{onVoid && <td>{!row.voided_at && <button className="secondary-action" onClick={() => onVoid(row)}>Anular</button>}</td>}</>}</tr>)}</tbody></table>
 }
 
 export default function PartsHistory({ apiUrl, token, isAdmin, kind, initialMachineId = '' }) {
@@ -119,7 +120,7 @@ export default function PartsHistory({ apiUrl, token, isAdmin, kind, initialMach
   const partLabel = catalog.parts.find(part => String(part.spare_part_id) === filters.spare_part_id)?.internal_code || 'Todos los repuestos'
   const machineLabel = catalog.machines.find(machine => String(machine.machine_id) === filters.machine_id)?.asset_code || 'Todas las máquinas'
   const filterLabel = kind === 'events' ? `${machineLabel} / ${filters.start || 'Inicio'} - ${filters.end || 'Fin'}` : `${partLabel} · ${kind === 'consumption' ? machineLabel + ' · ' : ''}${filters.start || 'Sin fecha inicial'} — ${filters.end || 'Sin fecha final'} · ${filters.include_voided ? 'Incluye anulados' : 'Solo vigentes'}`
-  const details = <><p>{summary}</p>{latest && <p>Última compra vigente dentro del período: {latest.unit_cost} {latest.currency} por {latest.unit_of_measure} · {latest.supplier_name} · {latest.occurred_on}.</p>}{avg != null && <p>Duración media registrada del repuesto retirado: {avg.toFixed(2)} h ({measurements.length} mediciones). No equivale al MTBF.</p>}</>
+  const details = <><p>{summary}</p>{latest && <p>Última compra vigente dentro del período: {priceText(latest.unit_cost)} {latest.currency} por {latest.unit_of_measure} · {latest.supplier_name} · {latest.occurred_on}.</p>}{avg != null && <p>Duración media registrada del repuesto retirado: {avg.toFixed(2)} h ({measurements.length} mediciones). No equivale al MTBF.</p>}</>
   const input = (name, label, props = {}) => <Input name={name} label={label} form={form} setForm={setForm} {...props} />
   const select = (name, label, options, required = true) => <Select name={name} label={label} form={form} setForm={setForm} options={options} required={required} />
   return <>

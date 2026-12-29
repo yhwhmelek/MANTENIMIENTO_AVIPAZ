@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatUnitPrice, priceText } from './unitPrice'
 import { formatMoney, receiptTotal } from './requisitionSpending'
 
 // Costos de una requisición recibida; los administradores pueden corregir los precios unitarios.
@@ -29,9 +30,9 @@ export default function RequisitionCosts({ row, isAdmin, apiUrl, headers, disabl
   const draftTotal = form ? form.costs.reduce((total, cost, i) => total + Number(receipt.items[i].quantity) * Number(cost || 0), 0) : 0
   return <>
     {!form && <>
-      {receipt.items.map((item, i) => <p key={i}>{description(i)}: {item.quantity} × {item.unit_cost} = <strong>{formatMoney(Number(item.quantity) * Number(item.unit_cost), currency)}</strong> · {receipt.purchase_ids?.[i] ? `Compra #${receipt.purchase_ids[i]}` : 'Servicio / actividad sin inventario'}</p>)}
+      {receipt.items.map((item, i) => <p key={i}>{description(i)}: {item.quantity} × {formatUnitPrice(item.unit_cost)} = <strong>{formatMoney(Number(item.quantity) * Number(item.unit_cost), currency)}</strong> · {receipt.purchase_ids?.[i] ? `Compra #${receipt.purchase_ids[i]}` : 'Servicio / actividad sin inventario'}</p>)}
       <p className="requisition-total">Total de la requisición: <strong>{formatMoney(receiptTotal(row), currency)}</strong></p>
-      {isAdmin && <button type="button" className="secondary-action" disabled={disabled} onClick={() => { setError(''); setForm({ currency, costs: receipt.items.map(item => String(item.unit_cost)) }) }}>Corregir costos</button>}
+      {isAdmin && <button type="button" className="secondary-action" disabled={disabled} onClick={() => { setError(''); setForm({ currency, costs: receipt.items.map(item => priceText(item.unit_cost)) }) }}>Corregir costos</button>}
     </>}
     {form && <form onSubmit={save}><fieldset disabled={busy || disabled} className="request-fields"><h4>Corregir costos</h4>
       <p>Solo administradores. Cambia el precio unitario; las cantidades recibidas no se modifican. Los repuestos de inventario actualizan también su compra registrada.</p>

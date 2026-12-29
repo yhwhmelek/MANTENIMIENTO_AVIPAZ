@@ -1,4 +1,5 @@
 import { requisitionCc } from './requisitionCc.js'
+import { priceText } from './unitPrice'
 import ImageAttachment from './ImageAttachment'
 import { imageToDataUrl } from './imageUpload'
 import {useEffect, useRef, useState} from 'react'
@@ -99,7 +100,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     setMail({to:DEFAULT_MAIL_TO,cc:DEFAULT_MAIL_CC,subject:`Confirmación de recepción · Requisición #${row.id}`,body:'Estimados,\n\nConfirmamos la recepción del material de la requisición indicada. Se incluyen los datos de la compra y la factura, si fue adjuntada.\n\nSaludos cordiales,'})
     setSelected(row);setError('');setInvoices([])
     const d=new Date(),today=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
-    setReceipt({supplier_id:catalog.suppliers.find(s=>s.name===row.requisition.supplier)?.supplier_id||'',purchased_on:today,document_number:'',currency:'USD',items:row.requisition.items.map(i=>({item_type:i.item_type||'MATERIAL',spare_part_id:i.spare_part_id||'',quantity:i.quantity,unit_cost:i.unit_price!=null?String(i.unit_price):''}))})
+    setReceipt({supplier_id:catalog.suppliers.find(s=>s.name===row.requisition.supplier)?.supplier_id||'',purchased_on:today,document_number:'',currency:'USD',items:row.requisition.items.map(i=>({item_type:i.item_type||'MATERIAL',spare_part_id:i.spare_part_id||'',quantity:i.quantity,unit_cost:priceText(i.unit_price)}))})
   }
   function openRequisitionMail(){
     setRequisitionMail({to:DEFAULT_MAIL_TO,cc:requisitionCc(DEFAULT_MAIL_TO, DEFAULT_MAIL_CC, selected.requisition, catalog.suppliers),subject:`Requisición de compra #${selected.id}`,body:'Estimados,\n\nAdjunto la requisición de compra para su revisión y gestión.\n\nSaludos cordiales,'})
