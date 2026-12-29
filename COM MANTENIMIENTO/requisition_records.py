@@ -10,7 +10,7 @@ from typing import Literal
 
 import pyodbc
 from fastapi import Depends, HTTPException, Response
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from purchase_requisitions import TextModel, RequisitionWrite, generate_requisition, machine_locations
 from requisition_mail import MailAttachment, MailContent, RequisitionMail, send_requisition
 
@@ -18,6 +18,14 @@ from requisition_mail import MailAttachment, MailContent, RequisitionMail, send_
 class RequisitionEdit(TextModel):
     original: RequisitionWrite
     requisition: RequisitionWrite
+
+
+class FlowDatesWrite(BaseModel):
+    """Correccion administrativa de las fechas del flujo pedido -> entrega -> recepcion."""
+    requested_on: date
+    delivery_on: date | None = None
+    urgent: bool = False
+    received_on: date | None = None
 
 
 class ReceivedItem(TextModel):
@@ -188,6 +196,41 @@ def register_requisition_records(app, connect, active_user, admin_user):
                 receipt.setdefault('requisition_at_receipt', original.model_dump(mode='json'))
             cursor.execute('UPDATE dbo.PurchaseRequisitions SET Payload=?,Receipt=? WHERE RequisitionId=?',
                            data.requisition.model_dump_json(), json.dumps(receipt) if receipt is not None else None, record_id)
+            return {'id': record_id, 'status': 'RECIBIDA' if row[1] else 'PENDIENTE'}
+        return transact(operation)
+
+    @app.put('/requisiciones-compra/{record_id}/flujo')
+    def update_flow_dates(record_id: int, data: FlowDatesWrite, user: int = Depends(admin_user)):
+        def operation(cursor):
+            row = get_record(cursor, record_id, lock=True)
+            try:
+                requisition = RequisitionWrite.model_validate(
+                    RequisitionWrite.model_validate_json(row[0]).model_dump()
+                    | dict(requested_on=data.requested_on, delivery_on=None if data.urgent else data.delivery_on, urgent=data.urgent))
+            except ValidationError as exc:
+                raise HTTPException(422, exc.errors()[0]['msg'].removeprefix('Value error, '))
+            receipt = json.loads(row[2]) if row[2] else None
+            if row[1] is None:
+                if data.received_on is not None:
+                    raise HTTPException(422, 'La requisicion esta pendiente: registra la llegada con «Confirmar llegada»')
+            else:
+                if data.received_on is None:
+                    raise HTTPException(422, 'Una requisicion recibida requiere la fecha de recepcion')
+                if data.received_on < data.requested_on:
+                    raise HTTPException(422, 'La recepcion no puede ser anterior al pedido')
+                purchase_ids = sorted({int(value) for value in (receipt or {}).get('purchase_ids', []) if value})
+                if purchase_ids:
+                    placeholders = ','.join('?' for _ in purchase_ids)
+                    cutoffs = cursor.execute(f'''SELECT MAX(b.CutoffDate) FROM dbo.SparePartPurchases p WITH (UPDLOCK, HOLDLOCK)
+                        JOIN dbo.SparePartOpeningBalances b ON b.SparePartId=p.SparePartId
+                        WHERE p.SparePartPurchaseId IN ({placeholders})''', *purchase_ids).fetchone()
+                    if cutoffs and cutoffs[0] and data.received_on <= cutoffs[0]:
+                        raise HTTPException(422, f'La recepcion debe ser posterior al corte del saldo inicial ({cutoffs[0]}) de los repuestos comprados')
+                    cursor.execute(f'UPDATE dbo.SparePartPurchases SET PurchasedOn=? WHERE SparePartPurchaseId IN ({placeholders})',
+                                   data.received_on, *purchase_ids)
+                receipt = (receipt or {}) | {'purchased_on': data.received_on.isoformat()}
+            cursor.execute('UPDATE dbo.PurchaseRequisitions SET Payload=?,Receipt=? WHERE RequisitionId=?',
+                           requisition.model_dump_json(), json.dumps(receipt) if receipt is not None else None, record_id)
             return {'id': record_id, 'status': 'RECIBIDA' if row[1] else 'PENDIENTE'}
         return transact(operation)
 

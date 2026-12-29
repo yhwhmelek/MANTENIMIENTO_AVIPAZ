@@ -5,6 +5,7 @@ import {useEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import signatureImage from './firma_correo.jpg'
 import { requestValidationError } from './requestValidationError'
+import RequisitionFlow from './RequisitionFlow'
 
 const DEFAULT_MAIL_TO = 'adquisiciones@avipaz.ec, compras@avipaz.ec, contabilidadgeneral@avipaz.ec, contabilidad2@avipaz.ec, epazmino@avipaz.ec'
 const DEFAULT_MAIL_CC = 'mantenimientosamanga@avipaz.ec'
@@ -184,7 +185,8 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}{uploadStage&&<p role="status">{uploadStage}</p>}
     <div className="table-scroll"><table><thead><tr><th>Número</th><th>Fecha</th><th>Solicitante</th><th>Repuesto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{visibleRows.map(row=><tr key={row.id}><td>#{row.id}</td><td>{row.requisition.requested_on}</td><td>{row.requisition.requester}</td><td>{row.requisition.items.map(item=>item.description).filter(Boolean).join(' · ')||'Sin repuesto'}</td><td>{row.status==='RECIBIDA'?'Recibida':'Pendiente de recepción'}</td><td>{isAdmin&&<button disabled={busy||editingBusy} onClick={()=>{setSelected(null);onEdit(row)}}>Editar</button>} <button disabled={busy} onClick={()=>open(row)}>Ver detalle</button> <button disabled={busy} onClick={()=>excel(row)}>Excel</button>{isAdmin&&<button className="danger" disabled={busy||editingBusy} onClick={()=>deleteRequisition(row)}>Eliminar</button>}</td></tr>)}</tbody></table></div>
     {!visibleRows.length&&!error&&<p>{pendingOnly?'No hay requisiciones pendientes de llegada.':'No hay requisiciones guardadas.'}</p>}
-    {selected&&<section className="request-detail requisition-detail-popup"><h3>Requisición #{selected.id}</h3><p>{selected.requisition.department} · {selected.requisition.requester} · Entrega: {selected.requisition.urgent?'Urgente':selected.requisition.delivery_on}</p><p>Máquinas: {selected.requisition.machine_codes||'No aplica'}</p><p>{selected.requisition.observations}</p>
+    {selected&&<section className="request-detail requisition-detail-popup"><h3>Requisición #{selected.id}</h3><p>{selected.requisition.department} · {selected.requisition.requester} · Entrega: {selected.requisition.urgent?'Urgente':selected.requisition.delivery_on}</p><p>Máquinas: {selected.requisition.machine_codes||'No aplica'}</p>
+      <RequisitionFlow key={selected.id} row={selected} isAdmin={isAdmin} apiUrl={apiUrl} headers={headers} disabled={busy||editingBusy} onSaved={updated=>{setSelected(updated);setRows(items=>items.map(item=>item.id===updated.id?updated:item));setMessage(`Fechas del flujo de la requisición #${updated.id} corregidas.`);window.dispatchEvent(new Event('requisitions-updated'));window.dispatchEvent(new Event('stock-updated'))}}/><p>{selected.requisition.observations}</p>
       {selected.requisition.items.map((item,i)=><p key={i}><strong>{i+1}. {item.description}</strong> · {item.quantity} {item.unit}<br/>{item.specifications}</p>)}
       <h4>Archivos de la requisición</h4>
       <div className="request-toolbar">

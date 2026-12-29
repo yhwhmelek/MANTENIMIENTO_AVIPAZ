@@ -6,7 +6,7 @@ import json
 import pyodbc
 from pydantic import ValidationError
 from fastapi import FastAPI, HTTPException
-from requisition_records import RequisitionEdit, InvoiceWrite, ReceiptWrite, register_requisition_records
+from requisition_records import FlowDatesWrite, RequisitionEdit, InvoiceWrite, ReceiptWrite, register_requisition_records
 from purchase_requisitions import RequisitionWrite
 
 
@@ -70,6 +70,53 @@ class RecordsTests(unittest.TestCase):
         self.assertIn('DELETE FROM dbo.PurchaseRequisitionInvoices', sql)
         self.assertIn('DELETE FROM dbo.PurchaseRequisitions', sql)
         self.connection.commit.assert_called_once()
+
+    def flow(self, **values):
+        return self.endpoint('/requisiciones-compra/{record_id}/flujo', 'PUT')(7, FlowDatesWrite(**values), user=2)
+
+    def test_flow_correction_updates_pending_dates(self):
+        self.cursor.execute.return_value.fetchone.return_value = (self.requisition.model_dump_json(), None, None)
+        self.assertEqual(self.flow(requested_on='2025-12-20', delivery_on='2025-12-28')['status'], 'PENDIENTE')
+        update = self.cursor.execute.call_args.args
+        saved = RequisitionWrite.model_validate_json(update[1])
+        self.assertEqual((str(saved.requested_on), str(saved.delivery_on), saved.urgent), ('2025-12-20', '2025-12-28', False))
+        self.assertIsNone(update[2])
+        self.connection.commit.assert_called_once()
+
+    def test_flow_correction_moves_receipt_and_purchases(self):
+        receipt = json.dumps({'purchased_on': '2026-01-02', 'purchase_ids': [42, None]})
+        self.cursor.execute.return_value.fetchone.side_effect = [
+            (self.requisition.model_dump_json(), date(2026, 1, 2), receipt), (None,)]
+        self.flow(requested_on='2026-01-01', urgent=True, received_on='2026-01-05')
+        calls = self.cursor.execute.call_args_list
+        purchase = next(c.args for c in calls if 'UPDATE dbo.SparePartPurchases' in c.args[0])
+        self.assertEqual(purchase[1:], (date(2026, 1, 5), 42))
+        self.assertEqual(json.loads(calls[-1].args[2])['purchased_on'], '2026-01-05')
+        self.connection.commit.assert_called_once()
+
+    def test_flow_correction_rejects_invalid_order(self):
+        cases = [
+            ((self.requisition.model_dump_json(), None, None), dict(requested_on='2026-01-01', urgent=True, received_on='2026-01-03')),
+            ((self.requisition.model_dump_json(), date(2026, 1, 2), '{}'), dict(requested_on='2026-01-05', urgent=True, received_on='2026-01-03')),
+            ((self.requisition.model_dump_json(), date(2026, 1, 2), '{}'), dict(requested_on='2026-01-01', urgent=True)),
+            ((self.requisition.model_dump_json(), None, None), dict(requested_on='2026-01-05', delivery_on='2026-01-01')),
+        ]
+        for row, values in cases:
+            self.connection.reset_mock()
+            self.cursor.execute.return_value.fetchone.side_effect = None
+            self.cursor.execute.return_value.fetchone.return_value = row
+            with self.assertRaises(HTTPException) as error:
+                self.flow(**values)
+            self.assertEqual(error.exception.status_code, 422, values)
+            self.connection.commit.assert_not_called()
+
+    def test_flow_correction_respects_opening_balance_cutoff(self):
+        receipt = json.dumps({'purchased_on': '2026-01-10', 'purchase_ids': [42]})
+        self.cursor.execute.return_value.fetchone.side_effect = [
+            (self.requisition.model_dump_json(), date(2026, 1, 10), receipt), (date(2026, 1, 3),)]
+        with self.assertRaises(HTTPException):
+            self.flow(requested_on='2026-01-01', urgent=True, received_on='2026-01-02')
+        self.connection.commit.assert_not_called()
 
     def test_service_receipt_records_cost_without_inventory(self):
         self.requisition.items[0].item_type = 'SERVICIO'
