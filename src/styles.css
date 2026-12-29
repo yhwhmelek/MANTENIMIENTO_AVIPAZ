@@ -664,3 +664,11 @@ dialog.request-workspace > .request-work-description { position: sticky; top: 0;
 /* Filtro rápido aplicado desde el panel de inicio */
 .request-quick-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 12px 0; padding: 10px 14px; border: 1px solid #f0c36d; border-left: 4px solid #d9911a; border-radius: 8px; background: #fff8e8; color: #4a3412; }
 .request-quick-filter .secondary-action { margin: 0; }
+
+/* Filtros de Inventario › Repuestos */
+.spare-part-filters { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(3, minmax(140px, 1fr)); gap: 10px 12px; align-items: end; margin: 12px 0; }
+.spare-part-filters label { display: grid; gap: 4px; font-weight: 600; font-size: .85rem; }
+.spare-part-filters input, .spare-part-filters select { width: 100%; }
+.spare-part-filters p { grid-column: 1 / -2; margin: 0; color: #5b6472; font-size: .85rem; }
+.spare-part-filters .secondary-action { grid-column: -2 / -1; justify-self: end; margin: 0; }
+@media (max-width: 760px) { .spare-part-filters { grid-template-columns: 1fr 1fr; } .spare-part-search { grid-column: 1 / -1; } .spare-part-filters p { grid-column: 1 / -1; } .spare-part-filters .secondary-action { grid-column: 1 / -1; justify-self: start; } }

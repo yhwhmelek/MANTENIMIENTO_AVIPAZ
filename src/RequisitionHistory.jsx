@@ -1,3 +1,4 @@
+import { requisitionCc } from './requisitionCc.js'
 import ImageAttachment from './ImageAttachment'
 import { imageToDataUrl } from './imageUpload'
 import {useEffect, useRef, useState} from 'react'
@@ -96,7 +97,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     setReceipt({supplier_id:catalog.suppliers.find(s=>s.name===row.requisition.supplier)?.supplier_id||'',purchased_on:today,document_number:'',currency:'USD',items:row.requisition.items.map(i=>({item_type:i.item_type||'MATERIAL',spare_part_id:i.spare_part_id||'',quantity:i.quantity,unit_cost:''}))})
   }
   function openRequisitionMail(){
-    setRequisitionMail({to:DEFAULT_MAIL_TO,cc:DEFAULT_MAIL_CC,subject:`Requisición de compra #${selected.id}`,body:'Estimados,\n\nAdjunto la requisición de compra para su revisión y gestión.\n\nSaludos cordiales,'})
+    setRequisitionMail({to:DEFAULT_MAIL_TO,cc:requisitionCc(DEFAULT_MAIL_TO, DEFAULT_MAIL_CC, selected.requisition, catalog.suppliers),subject:`Requisición de compra #${selected.id}`,body:'Estimados,\n\nAdjunto la requisición de compra para su revisión y gestión.\n\nSaludos cordiales,'})
     setRequisitionAttachments([]);setShowRequisitionMail(true);setError('')
   }
   async function sendSavedRequisitionMail(event){

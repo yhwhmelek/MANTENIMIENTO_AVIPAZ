@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse
 from image_storage import image_directory, stored_image
+from supplier_codes import is_auto_code, reserve_supplier_code
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
 load_dotenv(Path(__file__).with_name(".env"), override=True)
@@ -2309,6 +2310,13 @@ def crear_proveedor(datos: SupplierBase, usuario_id: int = Depends(obtener_usuar
     try:
         with closing(obtener_conexion()) as conexion:
             cursor = conexion.cursor()
+            codigo_ocupado = is_auto_code(valores["supplier_code"]) and cursor.execute(
+                "SELECT 1 FROM dbo.Suppliers WHERE LOWER(SupplierCode) = LOWER(?)", valores["supplier_code"]
+            ).fetchone()
+            # Sin codigo, o PROV-n tomado por otro usuario mientras llenaba el formulario.
+            if not valores["supplier_code"] or codigo_ocupado:
+                valores["supplier_code"] = reserve_supplier_code(cursor)
+                datos = datos.model_copy(update={"supplier_code": valores["supplier_code"]})
             validar_proveedor_duplicado(cursor, datos)
             supplier_id = cursor.execute(
                 """

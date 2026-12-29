@@ -1,7 +1,9 @@
+import { requisitionCc } from './requisitionCc.js'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import RequisitionHistory from './RequisitionHistory'
 import SparePartCombobox from './SparePartCombobox'
+import ImprovementRequestCombobox from './ImprovementRequestCombobox'
 import signatureImage from './firma_correo.jpg'
 
 const newItem = () => ({ item_type:'MATERIAL',description:'',quantity:'1',unit:'UNIDAD',specifications:'',consumable_id:null })
@@ -178,7 +180,7 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
         id=data.id;saved.current={id,fingerprint};setRevision(v=>v+1);window.dispatchEvent(new Event('requisitions-updated'))
       }
       setMessage(`Requisición #${id} guardada. ${editing?.status==='RECIBIDA'?'Los datos de compra e inventario se conservan.':'Pendiente de recepción por un administrador.'}`)
-      if(action==='email'){setMail(current=>({...current,to:DEFAULT_MAIL_TO,cc:DEFAULT_MAIL_CC}));setMailDraft(payload);return}
+      if(action==='email'){setMail(current=>({...current,to:DEFAULT_MAIL_TO,cc:requisitionCc(DEFAULT_MAIL_TO, DEFAULT_MAIL_CC, payload, catalog.suppliers)}));setMailDraft(payload);return}
       if(action!=='excel')return
       const response=await fetch(`${apiUrl}/requisiciones-compra/${id}/archivo`,{headers:{Authorization:`Bearer ${token}`}})
       if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(typeof data.detail==='string'?data.detail:'Revisa los campos, las fechas y las cantidades ingresadas.')}
@@ -206,7 +208,7 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
       <label className="checkbox-field"><input type="checkbox" checked={form.urgent} onChange={e=>setForm(f=>({...f,urgent:e.target.checked,delivery_on:e.target.checked?'':f.delivery_on}))}/> Entrega urgente / ASAP</label>
       <label>Tipo de requisición *<select value={requestType} onChange={e=>selectRequestType(e.target.value)}><option value="MATERIAL">Repuestos del inventario</option><option value="MATERIAL_LIBRE">Material sin inventario</option><option value="SERVICIO">Servicios</option><option value="CONSUMIBLE">Energía / consumibles</option></select></label>
       {(requestType==='MATERIAL'||requestType==='MATERIAL_LIBRE')&&<><label>Área<select value={selectedTower} onChange={e=>{setSelectedTower(e.target.value);setSelectedMachine('');setMachineSearch('');setForm(current=>({...current,items:current.items.map(item=>({...item,tower_id:e.target.value?Number(e.target.value):null,machine_id:null,spare_part_id:null,supplier_id:null}))}))}}><option value="">Selecciona un área</option>{catalog.towers.map(t=><option key={t.tower_id} value={t.tower_id}>{t.plant_name} · {t.name}</option>)}</select></label><label>Máquina<input list="requisition-context-machine" disabled={!selectedTower} value={machineSearch} placeholder={selectedTower?'Escribe código o nombre de máquina':'Selecciona primero un área'} onChange={e=>searchContextMachine(e.target.value)}/><datalist id="requisition-context-machine">{catalog.machines.filter(m=>String(m.tower_id)===String(selectedTower)).map(m=><option key={m.machine_id} value={`${m.asset_code} · ${m.name}`} />)}</datalist></label></>}
-      {requestType==='MATERIAL_LIBRE'&&<label>Solicitud de mejora técnica (opcional)<select value={form.improvement_request_id||''} onChange={e=>change('improvement_request_id',e.target.value?Number(e.target.value):null)}><option value="">Sin solicitud vinculada</option>{improvements.map(row=><option key={row.id} value={row.id}>#{row.id} · {row.request_data?.target_area||row.request_data?.description||'Mejora técnica'}</option>)}</select><span className="field-help">Puedes asociar una máquina o, si no aplica, una solicitud de mejora.</span></label>}
+      {requestType==='MATERIAL_LIBRE'&&<ImprovementRequestCombobox improvements={improvements} value={form.improvement_request_id} onChange={id=>change('improvement_request_id',id)}/>}
       <label>Nombre del solicitante *<input required maxLength={201} value={form.requester} onChange={e=>change('requester',e.target.value)}/></label>
     </div>
     <h2>Productos, bienes o servicios</h2>

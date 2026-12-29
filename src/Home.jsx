@@ -61,7 +61,7 @@ export default function Home({apiUrl, token, currentUser, onNavigate}) {
     {key: 'receive', label: 'Por recibir conforme', value: summary.toReceive, icon: ClipboardCheck, open: () => onNavigate('requests', {requestFilter: {status: 'POR_RECIBIR', label: 'Por recibir conforme'}})},
     {key: 'urgent', label: 'Prioridad alta o crítica', value: summary.urgent, icon: AlertTriangle, tone: summary.urgent ? 'danger' : '', open: () => onNavigate('requests', {requestFilter: {urgent: true, label: 'Prioridad alta o crítica (abiertas)'}})},
     tech && {key: 'overdue', label: 'Preventivos vencidos', value: overdue, icon: Hourglass, tone: overdue ? 'danger' : '', open: () => { setOverdueOnly(true); setTimeout(() => document.getElementById('home-preventives')?.scrollIntoView({behavior: 'smooth', block: 'start'}), 0) }},
-    {key: 'stock', label: 'Repuestos bajo mínimo', value: data.stock?.length ?? '—', icon: PackageX, tone: data.stock?.length ? 'warning' : '', open: () => onNavigate('spare-parts', Array.isArray(data.stock) ? {lowStockIds: data.stock.map(part => part.spare_part_id)} : {})},
+    {key: 'stock', label: 'Repuestos bajo mínimo', value: data.stock?.length ?? '—', icon: PackageX, tone: data.stock?.length ? 'warning' : '', open: () => onNavigate('spare-parts', {sparePartFilters: {stock: 'LOW'}})},
     isAdmin && {key: 'requisitions', label: 'Requisiciones sin recibir', value: data.requisitions?.count ?? '—', icon: ShoppingCart, open: () => onNavigate('requisitions', {requisitionView: 'list'})},
   ].filter(Boolean)
 
