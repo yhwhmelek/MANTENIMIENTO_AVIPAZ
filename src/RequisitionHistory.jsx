@@ -6,6 +6,8 @@ import {createPortal} from 'react-dom'
 import signatureImage from './firma_correo.jpg'
 import { requestValidationError } from './requestValidationError'
 import RequisitionFlow from './RequisitionFlow'
+import RequisitionCosts from './RequisitionCosts'
+import { formatMoney, receiptTotal, receivedInRange, spendingSummary } from './requisitionSpending'
 
 const DEFAULT_MAIL_TO = 'adquisiciones@avipaz.ec, compras@avipaz.ec, contabilidadgeneral@avipaz.ec, contabilidad2@avipaz.ec, epazmino@avipaz.ec'
 const DEFAULT_MAIL_CC = 'mantenimientosamanga@avipaz.ec'
@@ -39,6 +41,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
   const [requisitionAttachments,setRequisitionAttachments]=useState([]),[confirmationAttachments,setConfirmationAttachments]=useState([])
   const [contacts,setContacts]=useState([]),[contactsError,setContactsError]=useState('')
   const [supplierFilter,setSupplierFilter]=useState(''),[partFilter,setPartFilter]=useState('')
+  const [costFrom,setCostFrom]=useState(''),[costTo,setCostTo]=useState('')
   useEffect(()=>{
     if(!showMail&&!showRequisitionMail)return
     const controller=new AbortController()
@@ -72,15 +75,16 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     setConfirmationAttachments(files);setError('')
   }
   const normalizeSearch=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
-  const visibleRows=rows.filter(row=>{
-    if(pendingOnly&&row.status!=='PENDIENTE')return false
+  const matchesText=row=>{
     const items=row.requisition.items||[]
     const supplierNames=[row.requisition.supplier,...items.map(item=>item.supplier||item.supplier_name)]
       .concat(items.map(item=>catalog.suppliers.find(s=>String(s.supplier_id)===String(item.supplier_id))?.name))
       .filter(Boolean).join(' ')
     const partNames=items.map(item=>[item.description,item.internal_code,item.spare_part].filter(Boolean).join(' ')).join(' ')
     return normalizeSearch(supplierNames).includes(normalizeSearch(supplierFilter))&&normalizeSearch(partNames).includes(normalizeSearch(partFilter))
-  })
+  }
+  const visibleRows=rows.filter(row=>(!pendingOnly||row.status==='PENDIENTE')&&matchesText(row)&&(!(costFrom||costTo)||receivedInRange([row],costFrom,costTo).length))
+  const spending=spendingSummary(receivedInRange(rows.filter(matchesText),costFrom,costTo))
   const headers={Authorization:`Bearer ${token}`,'Content-Type':'application/json'}
   useEffect(()=>{
     const controller=new AbortController()
@@ -180,10 +184,16 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     <div className="requisition-filters">
       <label>Buscar por proveedor<input type="search" value={supplierFilter} onChange={e=>setSupplierFilter(e.target.value)} placeholder="Escribe el proveedor..." /></label>
       <label>Buscar por repuesto<input type="search" value={partFilter} onChange={e=>setPartFilter(e.target.value)} placeholder="Escribe código o descripción..." /></label>
+      <label>Recibidas desde<input type="date" value={costFrom} max={costTo||undefined} onChange={e=>setCostFrom(e.target.value)}/></label>
+      <label>Recibidas hasta<input type="date" value={costTo} min={costFrom||undefined} onChange={e=>setCostTo(e.target.value)}/></label>
       <label className="checkbox-field"><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/> Mostrar solo pendientes ({rows.filter(row=>row.status==='PENDIENTE').length})</label>
     </div>
+    <section className="requisition-spending" aria-label="Gasto de requisiciones recibidas"><h3>Gasto de requisiciones recibidas{costFrom||costTo?` · ${costFrom||'inicio'} a ${costTo||'hoy'}`:' · todo el historial'}</h3>
+      {spending.totals.length?<><p>{spending.totals.map(t=><strong key={t.currency}>{formatMoney(t.total,t.currency)} </strong>)} en {spending.months.reduce((n,m)=>n+m.count,0)} requisición(es). Fecha del gasto: recepción. Las pendientes no suman.</p>
+      <div className="table-scroll"><table><thead><tr><th>Mes</th><th>Requisiciones</th><th>Gasto</th></tr></thead><tbody>{spending.months.map(m=><tr key={`${m.month}-${m.currency}`}><td>{m.month}</td><td>{m.count}</td><td>{formatMoney(m.total,m.currency)}</td></tr>)}</tbody></table></div></>:<p>No hay requisiciones recibidas en este rango.</p>}
+    </section>
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}{uploadStage&&<p role="status">{uploadStage}</p>}
-    <div className="table-scroll"><table><thead><tr><th>Número</th><th>Fecha</th><th>Solicitante</th><th>Repuesto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{visibleRows.map(row=><tr key={row.id}><td>#{row.id}</td><td>{row.requisition.requested_on}</td><td>{row.requisition.requester}</td><td>{row.requisition.items.map(item=>item.description).filter(Boolean).join(' · ')||'Sin repuesto'}</td><td>{row.status==='RECIBIDA'?'Recibida':'Pendiente de recepción'}</td><td>{isAdmin&&<button disabled={busy||editingBusy} onClick={()=>{setSelected(null);onEdit(row)}}>Editar</button>} <button disabled={busy} onClick={()=>open(row)}>Ver detalle</button> <button disabled={busy} onClick={()=>excel(row)}>Excel</button>{isAdmin&&<button className="danger" disabled={busy||editingBusy} onClick={()=>deleteRequisition(row)}>Eliminar</button>}</td></tr>)}</tbody></table></div>
+    <div className="table-scroll"><table><thead><tr><th>Número</th><th>Fecha</th><th>Solicitante</th><th>Repuesto</th><th>Estado</th><th>Total</th><th>Acciones</th></tr></thead><tbody>{visibleRows.map(row=><tr key={row.id}><td>#{row.id}</td><td>{row.requisition.requested_on}</td><td>{row.requisition.requester}</td><td>{row.requisition.items.map(item=>item.description).filter(Boolean).join(' · ')||'Sin repuesto'}</td><td>{row.status==='RECIBIDA'?'Recibida':'Pendiente de recepción'}</td><td>{receiptTotal(row)==null?'—':formatMoney(receiptTotal(row),row.receipt.currency||'USD')}</td><td>{isAdmin&&<button disabled={busy||editingBusy} onClick={()=>{setSelected(null);onEdit(row)}}>Editar</button>} <button disabled={busy} onClick={()=>open(row)}>Ver detalle</button> <button disabled={busy} onClick={()=>excel(row)}>Excel</button>{isAdmin&&<button className="danger" disabled={busy||editingBusy} onClick={()=>deleteRequisition(row)}>Eliminar</button>}</td></tr>)}</tbody></table></div>
     {!visibleRows.length&&!error&&<p>{pendingOnly?'No hay requisiciones pendientes de llegada.':'No hay requisiciones guardadas.'}</p>}
     {selected&&<section className="request-detail requisition-detail-popup"><h3>Requisición #{selected.id}</h3><p>{selected.requisition.department} · {selected.requisition.requester} · Entrega: {selected.requisition.urgent?'Urgente':selected.requisition.delivery_on}</p><p>Máquinas: {selected.requisition.machine_codes||'No aplica'}</p>
       <RequisitionFlow key={selected.id} row={selected} isAdmin={isAdmin} apiUrl={apiUrl} headers={headers} disabled={busy||editingBusy} onSaved={updated=>{setSelected(updated);setRows(items=>items.map(item=>item.id===updated.id?updated:item));setMessage(`Fechas del flujo de la requisición #${updated.id} corregidas.`);window.dispatchEvent(new Event('requisitions-updated'));window.dispatchEvent(new Event('stock-updated'))}}/><p>{selected.requisition.observations}</p>
@@ -207,7 +217,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
         <label className="full-field">Documentos de confirmación (opcional)<input type="file" multiple onChange={addRequisitionAttachments}/></label>
         {!!requisitionAttachments.length&&<ul>{requisitionAttachments.map((file,index)=><li key={`${file.name}-${index}`}>{file.name} · {(file.size/1024/1024).toFixed(2)} MB <button type="button" className="secondary-action" onClick={()=>setRequisitionAttachments(files=>files.filter((_,i)=>i!==index))}>Quitar</button></li>)}</ul>}
       </div><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowRequisitionMail(false)}>Cancelar</button><button className="primary-action" disabled={busy}>{busy?'Enviando…':'Enviar correo con Excel'}</button></div></fieldset></form></MailModal>}
-      {selected.receipt&&<><h3>Compra registrada</h3><p>Documento: {selected.receipt.document_number} · Fecha: {selected.receipt.purchased_on} · Administrador: {selected.received_by}</p>{selected.receipt.items.map((item,i)=><p key={i}>{(selected.receipt.requisition_at_receipt||selected.requisition).items[i]?.description||'Item recibido'}: {item.quantity} × {item.unit_cost} {selected.receipt.currency} · {selected.receipt.purchase_ids[i]?`Compra #${selected.receipt.purchase_ids[i]}`:'Servicio / actividad sin inventario'}</p>)}</>}
+      {selected.receipt&&<><h3>Compra registrada</h3><p>Documento: {selected.receipt.document_number} · Fecha: {selected.receipt.purchased_on} · Administrador: {selected.received_by}</p><RequisitionCosts key={`costs-${selected.id}`} row={selected} isAdmin={isAdmin} apiUrl={apiUrl} headers={headers} disabled={busy||editingBusy} onSaved={updated=>{setSelected(updated);setRows(items=>items.map(item=>item.id===updated.id?updated:item));setMessage(`Costos de la requisición #${updated.id} corregidos.`);window.dispatchEvent(new Event('stock-updated'))}}/></>}
       {isAdmin&&selected.status==='PENDIENTE'&&<form id={`requisition-receipt-${selected.id}`} onSubmit={receive}><fieldset disabled={busy} className="request-fields"><h3>Confirmar llegada y registrar compra</h3><p>Indica las cantidades efectivamente recibidas y el precio unitario. Esta confirmación cierra la requisición. Para productos nuevos, crea primero el repuesto en Inventario. Los servicios no se ingresan como existencias.</p><div className="motor-form-grid">
         <label>Proveedor *<select required value={receipt.supplier_id} onChange={e=>change('supplier_id',e.target.value)}><option value="">Selecciona</option>{catalog.suppliers.map(s=><option key={s.supplier_id} value={s.supplier_id}>{s.name}</option>)}</select></label>
         <label>Fecha de recepción *<input required type="date" min={selected.requisition.requested_on} value={receipt.purchased_on} onChange={e=>change('purchased_on',e.target.value)}/></label>

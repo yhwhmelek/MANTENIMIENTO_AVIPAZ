@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 import unittest.mock
 from datetime import date
 from unittest.mock import MagicMock, patch
@@ -7,7 +8,7 @@ import json
 import pyodbc
 from pydantic import ValidationError
 from fastapi import FastAPI, HTTPException
-from requisition_records import FlowDatesWrite, RequisitionEdit, InvoiceWrite, ReceiptWrite, register_requisition_records
+from requisition_records import CostsWrite, FlowDatesWrite, RequisitionEdit, InvoiceWrite, ReceiptWrite, register_requisition_records
 from purchase_requisitions import RequisitionWrite
 
 
@@ -118,6 +119,35 @@ class RecordsTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             self.flow(requested_on='2026-01-01', urgent=True, received_on='2026-01-02')
         self.connection.commit.assert_not_called()
+
+    def costs(self, **values):
+        return self.endpoint('/requisiciones-compra/{record_id}/costos', 'PUT')(7, CostsWrite(**values), user=2)
+
+    def test_cost_correction_updates_receipt_and_inventory_purchase(self):
+        receipt = json.dumps({'currency': 'USD', 'purchase_ids': [42, None],
+                              'items': [{'quantity': '3', 'unit_cost': '12.5'}, {'quantity': '1', 'unit_cost': '80'}]})
+        self.cursor.execute.return_value.fetchone.return_value = (self.requisition.model_dump_json(), date(2026, 1, 2), receipt)
+        result = self.costs(items=[{'unit_cost': '10.25'}, {'unit_cost': '75'}])
+        calls = self.cursor.execute.call_args_list
+        purchases = [c.args for c in calls if 'UPDATE dbo.SparePartPurchases' in c.args[0]]
+        self.assertEqual(len(purchases), 1, 'el servicio sin compra de inventario no actualiza compras')
+        self.assertEqual(purchases[0][1:], (Decimal('10.25'), 'USD', 42))
+        saved = json.loads(calls[-1].args[1])
+        self.assertEqual([item['unit_cost'] for item in saved['items']], ['10.25', '75'])
+        self.assertEqual([item['quantity'] for item in saved['items']], ['3', '1'], 'las cantidades no cambian')
+        self.assertEqual(result['receipt'], saved)
+        self.connection.commit.assert_called_once()
+
+    def test_cost_correction_requires_received_and_all_items(self):
+        for row, items in [((self.requisition.model_dump_json(), None, None), [{'unit_cost': 1}]),
+                           ((self.requisition.model_dump_json(), date(2026, 1, 2), json.dumps({'items': [{}, {}]})), [{'unit_cost': 1}])]:
+            self.connection.reset_mock()
+            self.cursor.execute.return_value.fetchone.return_value = row
+            with self.assertRaises(HTTPException):
+                self.costs(items=items)
+            self.connection.commit.assert_not_called()
+        with self.assertRaises(ValidationError):
+            CostsWrite(items=[{'unit_cost': -1}])
 
     def test_service_receipt_records_cost_without_inventory(self):
         self.requisition.items[0].item_type = 'SERVICIO'

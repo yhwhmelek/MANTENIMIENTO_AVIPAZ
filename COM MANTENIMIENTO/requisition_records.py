@@ -28,6 +28,16 @@ class FlowDatesWrite(BaseModel):
     received_on: date | None = None
 
 
+class CostItemWrite(BaseModel):
+    unit_cost: Decimal = Field(ge=0, max_digits=18, decimal_places=4)
+
+
+class CostsWrite(BaseModel):
+    """Correccion administrativa de precios unitarios de una requisicion recibida."""
+    currency: str = Field(default='USD', pattern=r'^[A-Z]{3}$')
+    items: list[CostItemWrite] = Field(min_length=1, max_length=11)
+
+
 class ReceivedItem(TextModel):
     item_type: Literal['MATERIAL', 'MATERIAL_LIBRE', 'SERVICIO', 'CONSUMIBLE'] = 'MATERIAL'
     spare_part_id: int | None = Field(default=None, gt=0)
@@ -232,6 +242,29 @@ def register_requisition_records(app, connect, active_user, admin_user):
             cursor.execute('UPDATE dbo.PurchaseRequisitions SET Payload=?,Receipt=? WHERE RequisitionId=?',
                            requisition.model_dump_json(), json.dumps(receipt) if receipt is not None else None, record_id)
             return {'id': record_id, 'status': 'RECIBIDA' if row[1] else 'PENDIENTE'}
+        return transact(operation)
+
+    @app.put('/requisiciones-compra/{record_id}/costos')
+    def update_costs(record_id: int, data: CostsWrite, user: int = Depends(admin_user)):
+        def operation(cursor):
+            row = get_record(cursor, record_id, lock=True)
+            if row[1] is None or not row[2]:
+                raise HTTPException(409, 'Solo se pueden corregir costos de una requisicion recibida')
+            receipt = json.loads(row[2])
+            items = receipt.get('items') or []
+            if len(data.items) != len(items):
+                raise HTTPException(422, 'Indica el precio unitario de todos los items recibidos')
+            purchase_ids = receipt.get('purchase_ids') or []
+            for index, (item, cost) in enumerate(zip(items, data.items)):
+                item['unit_cost'] = str(cost.unit_cost)
+                purchase_id = purchase_ids[index] if index < len(purchase_ids) else None
+                if purchase_id:
+                    # La compra de inventario conserva el mismo costo que la recepcion.
+                    cursor.execute('UPDATE dbo.SparePartPurchases SET UnitCost=?, Currency=? WHERE SparePartPurchaseId=?',
+                                   cost.unit_cost, data.currency, int(purchase_id))
+            receipt['currency'] = data.currency
+            cursor.execute('UPDATE dbo.PurchaseRequisitions SET Receipt=? WHERE RequisitionId=?', json.dumps(receipt), record_id)
+            return {'id': record_id, 'receipt': receipt}
         return transact(operation)
 
     @app.get('/requisiciones-compra')

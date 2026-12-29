@@ -37,6 +37,12 @@ Ejecutar `migrations/027_requisition_mail_documents.sql` después de la 023 y re
 
 El correo de confirmación de recepción adjunta el Excel, los archivos enviados con la requisición, los documentos de recepción, los documentos de confirmación adicionales, las fotos de la solicitud de mejora vinculada y la imagen del medio de pago del proveedor. El mensaje en pantalla enumera los adjuntos enviados. Muchos servidores de correo rechazan mensajes de más de 20–25 MB.
 
+## Costos y gasto por período
+
+El historial muestra el total de cada requisición recibida (cantidad recibida × precio unitario) y un resumen del gasto con desglose mensual. Los filtros «Recibidas desde/hasta» usan la fecha de recepción; las requisiciones pendientes no suman porque aún no tienen precio. Si hay varias monedas, se totalizan por separado.
+
+En el detalle, los administradores pueden usar **Corregir costos** para cambiar los precios unitarios y la moneda (`PUT /requisiciones-compra/{id}/costos`). Las cantidades no cambian. Los repuestos de inventario actualizan también el costo de su compra registrada, de modo que los reportes de compras coinciden con la requisición.
+
 ## Energía y consumibles
 
 El tipo de requisición **Energía / consumibles** permite registrar GLP, diésel, gasolina, energía eléctrica, agua y otros consumibles que no ingresan al inventario de repuestos. Cada ítem conserva su descripción, cantidad, unidad y especificaciones; al confirmar la recepción se registra el costo sin crear existencias ni movimientos de stock.

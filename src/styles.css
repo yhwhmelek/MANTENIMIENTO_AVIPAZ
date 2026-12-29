@@ -679,3 +679,8 @@ dialog.request-workspace > .request-work-description { position: sticky; top: 0;
 .requisition-flow li + li { padding-left: 24px; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%, 14px 50%); }
 .requisition-flow li.pending { background: #f1f2f1; color: #68736d; }
 .requisition-flow span { font-size: 13px; }
+
+/* Costos y gasto de requisiciones */
+.requisition-spending { margin: 16px 0; padding: 12px 16px; border: 1px solid #dde4df; border-radius: 8px; background: #f7faf8; }
+.requisition-spending h3 { margin: 0 0 8px; font-size: 16px; }
+.requisition-total { font-size: 16px; }
