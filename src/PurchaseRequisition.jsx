@@ -74,7 +74,7 @@ export default function PurchaseRequisition({ apiUrl, token, currentUser, initia
     const addresses=value=>value.split(/[,;\s]+/).map(v=>v.trim()).filter(Boolean)
     try{
       const files=await Promise.all(attachments.map(fileBase64))
-      const response=await fetch(`${apiUrl}/requisiciones-compra/enviar`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({requisition:mailDraft,...mail,to:addresses(mail.to),cc:addresses(mail.cc),attachments:files})})
+      const response=await fetch(`${apiUrl}/requisiciones-compra/enviar`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({requisition:mailDraft,requisition_id:saved.current?.id||null,...mail,to:addresses(mail.to),cc:addresses(mail.cc),attachments:files})})
       const data=await response.json()
       if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Revisa los correos, el asunto y los datos de la requisición.')
       setMessage(data.message);setMailDraft(null)

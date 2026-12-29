@@ -12,7 +12,7 @@ import pyodbc
 from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from purchase_requisitions import TextModel, RequisitionWrite, generate_requisition, machine_locations
-from requisition_mail import MailAttachment, MailContent, RequisitionMail, send_requisition
+from requisition_mail import MailAttachment, MailContent, RequisitionMail, requisition_documents, send_requisition
 
 
 class RequisitionEdit(TextModel):
@@ -269,7 +269,7 @@ def register_requisition_records(app, connect, active_user, admin_user):
         if attachment_id is not None:
             row = cursor.execute('SELECT Filename,MediaType,Content FROM dbo.PurchaseRequisitionInvoices WHERE InvoiceId=?', attachment_id).fetchone()
         else:
-            row = cursor.execute('SELECT TOP 1 Filename,MediaType,Content FROM dbo.PurchaseRequisitionInvoices WHERE RequisitionId=? ORDER BY InvoiceId', record_id).fetchone()
+            row = cursor.execute('SELECT TOP 1 Filename,MediaType,Content FROM dbo.PurchaseRequisitionInvoices WHERE RequisitionId=? AND DocumentKind=\'RECEPCION\' ORDER BY InvoiceId', record_id).fetchone()
         if not row:
             raise HTTPException(404, 'Esta requisicion no tiene un documento adjunto')
         return row
@@ -295,9 +295,9 @@ def register_requisition_records(app, connect, active_user, admin_user):
         # Lista los documentos guardados en la tabla, aunque el JSON de recepción no tenga sus metadatos.
         def operation(cursor):
             get_record(cursor, record_id)
-            rows = cursor.execute('''SELECT InvoiceId,Filename,MediaType,DATALENGTH(Content),CreatedAt
+            rows = cursor.execute('''SELECT InvoiceId,Filename,MediaType,DATALENGTH(Content),CreatedAt,DocumentKind
                 FROM dbo.PurchaseRequisitionInvoices WHERE RequisitionId=? ORDER BY InvoiceId''', record_id).fetchall()
-            return [dict(id=r[0], filename=r[1], media_type=r[2], size=r[3], created_at=r[4]) for r in rows]
+            return [dict(id=r[0], filename=r[1], media_type=r[2], size=r[3], created_at=r[4], kind=r[5]) for r in rows]
         return transact(operation)
 
     @app.get('/requisiciones-compra/{record_id}/archivo')
@@ -379,12 +379,17 @@ def register_requisition_records(app, connect, active_user, admin_user):
                 f'{saved_requisition.items[index].unit} × {item.unit_cost} {data.currency}'
                 for index, item in enumerate(data.items))
             try:
+                try:
+                    stored_documents = requisition_documents(connect, record_id)
+                except Exception:
+                    stored_documents = []
+                    summary += '\n\nAviso: no se pudieron adjuntar los archivos enviados con la requisición.'
                 mail = RequisitionMail(requisition=saved_requisition, **data.confirmation.model_dump())
                 mail.body += summary
                 if data.invoices:
-                    result['confirmation'] = send_requisition(mail, connect, invoices=data.invoices)
+                    result['confirmation'] = send_requisition(mail, connect, invoices=data.invoices, include_request_photos=True, stored_documents=stored_documents)
                 else:
-                    result['confirmation'] = send_requisition(mail, connect, invoice=data.invoice)
+                    result['confirmation'] = send_requisition(mail, connect, invoice=data.invoice, include_request_photos=True, stored_documents=stored_documents)
             except HTTPException as exc:
                 result['confirmation'] = {'error': str(exc.detail)}
             except Exception:

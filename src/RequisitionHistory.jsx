@@ -21,16 +21,16 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0)
   const [invoices,setInvoices]=useState([]),[pendingOnly,setPendingOnly]=useState(isAdmin)
   const [uploadStage,setUploadStage]=useState('')
-  const [documents,setDocuments]=useState(null),[documentsError,setDocumentsError]=useState('')
+  const [documents,setDocuments]=useState(null),[documentsError,setDocumentsError]=useState(''),[documentsVersion,setDocumentsVersion]=useState(0)
   useEffect(()=>{
     setDocuments(null);setDocumentsError('')
-    if(!selected||selected.status!=='RECIBIDA')return
+    if(!selected)return
     const controller=new AbortController()
     fetch(`${apiUrl}/requisiciones-compra/${selected.id}/documentos`,{headers:{Authorization:`Bearer ${token}`},signal:controller.signal})
       .then(async r=>{if(!r.ok)throw new Error('No se pudo consultar la lista de documentos.');setDocuments(await r.json())})
       .catch(e=>{if(e.name!=='AbortError')setDocumentsError(e.message)})
     return()=>controller.abort()
-  },[selected?.id,selected?.status,apiUrl,token])
+  },[selected?.id,selected?.status,documentsVersion,apiUrl,token])
   const submitting=useRef(false)
   const [showMail,setShowMail]=useState(false),[message,setMessage]=useState('')
   const [mail,setMail]=useState({to:'',cc:'',subject:'',body:''})
@@ -108,9 +108,9 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     submitting.current=true;setBusy(true);setError('');setMessage('')
     try{
       const files=await Promise.all(requisitionAttachments.map(fileBase64))
-      const response=await fetch(`${apiUrl}/requisiciones-compra/enviar`,{method:'POST',headers,body:JSON.stringify({requisition:selected.requisition,...requisitionMail,to:addresses(requisitionMail.to),cc:addresses(requisitionMail.cc),attachments:files})})
+      const response=await fetch(`${apiUrl}/requisiciones-compra/enviar`,{method:'POST',headers,body:JSON.stringify({requisition:selected.requisition,requisition_id:selected.id,...requisitionMail,to:addresses(requisitionMail.to),cc:addresses(requisitionMail.cc),attachments:files})})
       const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'No se pudo enviar la requisición.')
-      setMessage(data.message);setShowRequisitionMail(false);setRequisitionAttachments([])
+      setMessage(data.message);setShowRequisitionMail(false);setRequisitionAttachments([]);setDocumentsVersion(v=>v+1)
     }catch(e){setError(e.message)}finally{submitting.current=false;setBusy(false)}
   }
   async function excel(row){
@@ -191,9 +191,9 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
       <h4>Archivos de la requisición</h4>
       <div className="request-toolbar">
         <button type="button" disabled={busy} onClick={()=>excel(selected)}>Descargar Excel: Requisicion_{selected.id}.xlsx</button>
-        {selected.status==='RECIBIDA'&&documents===null&&!documentsError&&<span role="status">Cargando facturas y documentos…</span>}
-        {documents?.map(document=><button key={document.id} type="button" disabled={busy} onClick={()=>downloadDocument(document)}>Descargar factura / documento: {document.filename}</button>)}
-        {documents&&!documents.length&&<span>Esta requisición no tiene facturas ni documentos adjuntos.</span>}
+        {documents===null&&!documentsError&&<span role="status">Cargando documentos…</span>}
+        {documents?.map(document=><button key={document.id} type="button" disabled={busy} onClick={()=>downloadDocument(document)}>{document.kind==='REQUISICION'?'Descargar archivo enviado con la requisición':'Descargar factura / documento de recepción'}: {document.filename}</button>)}
+        {documents&&!documents.length&&<span>Esta requisición no tiene documentos guardados.</span>}
         {documentsError&&selected.receipt?.invoice&&!selected.receipt?.invoices&&<button type="button" disabled={busy} onClick={downloadInvoice}>Descargar documento: {selected.receipt.invoice.filename}</button>}
         {documentsError&&selected.receipt?.invoices?.filter(document=>document.id).map(document=><button key={document.id} type="button" disabled={busy} onClick={()=>downloadDocument(document)}>Descargar documento: {document.filename}</button>)}
       </div>
@@ -221,7 +221,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
         <label>Cantidad recibida *<input required type="number" min="0.01" max="99999999.99" step="0.01" value={item.quantity} onChange={e=>itemChange(i,'quantity',e.target.value)}/></label>
         <label>Precio unitario *<input required type="number" min="0" step="0.0001" value={item.unit_cost} onChange={e=>itemChange(i,'unit_cost',e.target.value)}/></label>
       </div></div>)}
-      {showMail&&<MailModal title={`Correo de confirmación de llegada · Requisición #${selected.id}`} busy={busy} error={error} onClose={()=>setShowMail(false)}><fieldset disabled={busy} className="request-fields"><p>Se guardará la recepción y se enviará el Excel de la requisición, el resumen de lo recibido y los documentos seleccionados{invoices.length?`: ${invoices.map(file=>file.name).join(', ')}`:' (sin documentos adjuntos)'}. Los documentos también quedarán disponibles en el historial.</p>
+      {showMail&&<MailModal title={`Correo de confirmación de llegada · Requisición #${selected.id}`} busy={busy} error={error} onClose={()=>setShowMail(false)}><fieldset disabled={busy} className="request-fields"><p>Se guardará la recepción y se enviará el Excel de la requisición, el resumen de lo recibido, los archivos enviados con la requisición{documents?.some(document=>document.kind==='REQUISICION')?` (${documents.filter(document=>document.kind==='REQUISICION').map(document=>document.filename).join(', ')})`:''}, las fotos de la solicitud de mejora vinculada y los documentos seleccionados{invoices.length?`: ${invoices.map(file=>file.name).join(', ')}`:' (sin documentos adjuntos)'}. Los documentos también quedarán disponibles en el historial.</p>
         {contactsError&&<p role="alert">{contactsError}</p>}
         <div className="motor-form-grid">{[['to','Para *'],['cc','Copia (CC)']].map(([field,label])=><label key={field}>{label}<input value={mail[field]} placeholder="correo@empresa.ec" onChange={e=>setMail(m=>({...m,[field]:e.target.value}))}/><select aria-label={`Añadir contacto a ${label}`} value="" onChange={e=>addRecipient(field,e.target.value)}><option value="">Añadir contacto…</option>{contacts.map((contact,i)=><option key={`${contact.email}-${i}`} value={contact.email}>{contact.name} · {contact.email}</option>)}</select></label>)}
         <label className="full-field">Asunto *<input maxLength={200} value={mail.subject} onChange={e=>setMail(m=>({...m,subject:e.target.value}))}/></label>

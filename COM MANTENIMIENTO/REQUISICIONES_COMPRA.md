@@ -31,6 +31,12 @@ Las compras conservan en sus notas el número de requisición y de ítem. La req
 
 El detalle de cada requisición muestra su flujo: **Solicitada → Entrega prevista → Recibida**. Los administradores pueden usar **Corregir fechas del flujo** para ajustar la fecha del pedido, la entrega prevista o urgente y, si ya fue recibida, la fecha de recepción (`PUT /requisiciones-compra/{id}/flujo`). La fecha de recepción corregida se aplica también a las compras generadas en el inventario y debe ser posterior al corte de saldo inicial de esos repuestos. No permite marcar como recibida una requisición pendiente: para eso se usa «Confirmar llegada».
 
+## Documentos de todo el proceso
+
+Ejecutar `migrations/027_requisition_mail_documents.sql` después de la 023 y reiniciar la API. Los archivos adjuntados al enviar la requisición por correo (cotizaciones, fotos) se guardan en la misma tabla de documentos con tipo `REQUISICION`, solo después de que el servidor de correo acepta el envío; un reenvío con archivos idénticos no los duplica. Se pueden descargar desde «Ver detalle» aunque la requisición siga pendiente.
+
+El correo de confirmación de recepción adjunta el Excel, los archivos enviados con la requisición, los documentos de recepción, los documentos de confirmación adicionales, las fotos de la solicitud de mejora vinculada y la imagen del medio de pago del proveedor. El mensaje en pantalla enumera los adjuntos enviados. Muchos servidores de correo rechazan mensajes de más de 20–25 MB.
+
 ## Energía y consumibles
 
 El tipo de requisición **Energía / consumibles** permite registrar GLP, diésel, gasolina, energía eléctrica, agua y otros consumibles que no ingresan al inventario de repuestos. Cada ítem conserva su descripción, cantidad, unidad y especificaciones; al confirmar la recepción se registra el costo sin crear existencias ni movimientos de stock.

@@ -3,10 +3,13 @@ import base64
 from unittest.mock import MagicMock, patch
 from io import BytesIO
 import zipfile
+import json
+import tempfile
+from pathlib import Path
 import xml.etree.ElementTree as ET
 from pydantic import ValidationError
 from fastapi import HTTPException
-from requisition_mail import RequisitionMail, send_requisition
+from requisition_mail import RequisitionMail, register_requisition_mail, send_requisition
 from purchase_requisitions import NS
 
 
@@ -54,6 +57,98 @@ class MailTests(unittest.TestCase):
             self.data(attachments=[self.attachment(content=b'12345')])
         with patch('requisition_mail.MAX_TOTAL_ATTACHMENT_BYTES', 5), self.assertRaises(ValidationError):
             self.data(attachments=[self.attachment(content=b'123')] * 2)
+
+    def test_receipt_mail_includes_every_document_and_linked_request_photos(self):
+        from requisition_records import InvoiceWrite
+        jpeg, png = b'\xff\xd8\xff', b'\x89PNG'
+        invoices = [InvoiceWrite(filename='factura.pdf', content_base64=base64.b64encode(b'%PDF-factura').decode()),
+                    InvoiceWrite(filename='guia.jpg', content_base64=base64.b64encode(jpeg + b'guia').decode())]
+        extras = [self.attachment('acta.pdf', b'%PDF-acta'), self.attachment('foto_llegada.png', png + b'llegada')]
+        with tempfile.TemporaryDirectory() as folder:
+            photo = Path(folder) / 'antes.jpg'
+            photo.write_bytes(jpeg + b'antes')
+            connection = MagicMock()
+            connection.cursor.return_value.execute.return_value.fetchone.return_value = (
+                json.dumps({'image_path': str(photo), 'image_paths': [str(photo), str(Path(folder) / 'borrada.jpg')]}),)
+            data = self.data(attachments=extras)
+            data.requisition.improvement_request_id = 12
+            with patch.dict('os.environ', {'REQUISITION_SMTP_PASSWORD': 'test-only', 'IMAGE_DIR': folder}), \
+                    patch('requisition_mail.smtplib.SMTP_SSL') as smtp, \
+                    patch('requisition_mail.supplier_payment_details', return_value=[]), \
+                    patch('requisition_mail.machine_locations', return_value={}):
+                client = smtp.return_value.__enter__.return_value
+                client.send_message.return_value = {}
+                result = send_requisition(data, lambda: connection, invoices=invoices, include_request_photos=True)
+                files = {part.get_filename(): part.get_payload(decode=True)
+                         for part in client.send_message.call_args.args[0].iter_attachments()}
+        self.assertEqual(len(files), 6)
+        self.assertTrue(any(name.endswith('.xlsx') for name in files))
+        self.assertEqual(files['factura.pdf'], b'%PDF-factura')
+        self.assertEqual(files['guia.jpg'], jpeg + b'guia')
+        self.assertEqual(files['acta.pdf'], b'%PDF-acta')
+        self.assertEqual(files['foto_llegada.png'], png + b'llegada')
+        self.assertEqual(files['Solicitud_12_foto_1.jpg'], jpeg + b'antes')
+        self.assertIn('Adjuntos (6)', result['message'])
+        self.assertIn('1 foto(s) de la solicitud #12 no se encontraron', result['message'])
+
+    def test_request_photos_only_when_requested(self):
+        data = self.data()
+        data.requisition.improvement_request_id = 12
+        connection = MagicMock()
+        with patch.dict('os.environ', {'REQUISITION_SMTP_PASSWORD': 'test-only'}), patch('requisition_mail.smtplib.SMTP_SSL') as smtp, \
+                patch('requisition_mail.supplier_payment_details', return_value=[]), patch('requisition_mail.machine_locations', return_value={}):
+            smtp.return_value.__enter__.return_value.send_message.return_value = {}
+            send_requisition(data, lambda: connection)
+        connection.cursor.assert_not_called()
+
+    def test_stored_requisition_documents_are_attached(self):
+        with patch.dict('os.environ', {'REQUISITION_SMTP_PASSWORD': 'test-only'}), patch('requisition_mail.smtplib.SMTP_SSL') as smtp:
+            client = smtp.return_value.__enter__.return_value
+            client.send_message.return_value = {}
+            result = send_requisition(self.data(), stored_documents=[('cotizacion.pdf', 'application/pdf', b'%PDF-cot'),
+                                                                    ('foto.jpg', 'image/jpeg', b'\xff\xd8foto')])
+            files = {part.get_filename(): part for part in client.send_message.call_args.args[0].iter_attachments()}
+        self.assertEqual(files['cotizacion.pdf'].get_payload(decode=True), b'%PDF-cot')
+        self.assertEqual(files['foto.jpg'].get_content_type(), 'image/jpeg')
+        self.assertIn('Adjuntos (3)', result['message'])
+
+    def send_endpoint(self, connection):
+        from fastapi import FastAPI
+        app = FastAPI()
+        register_requisition_mail(app, lambda: 1, lambda: connection)
+        return next(r.endpoint for r in app.routes if getattr(r, 'path', '') == '/requisiciones-compra/enviar')
+
+    def test_sent_attachments_are_stored_after_delivery_without_duplicates(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value
+        # requisicion existe; el primer archivo ya estaba guardado, el segundo es nuevo
+        cursor.execute.return_value.fetchone.side_effect = [(1,), (1,), None]
+        data = self.data(attachments=[self.attachment('cotizacion.pdf', b'%PDF-cot'), self.attachment('foto.jpg', b'\xff\xd8foto')],
+                         requisition_id=7)
+        with patch('requisition_mail.send_requisition', return_value={'message': 'Enviado.'}) as send:
+            result = self.send_endpoint(connection)(data, usuario_id=3)
+        send.assert_called_once()
+        inserts = [c.args for c in cursor.execute.call_args_list if 'INSERT INTO dbo.PurchaseRequisitionInvoices' in c.args[0]]
+        self.assertEqual(len(inserts), 1)
+        self.assertEqual(inserts[0][1:], (7, 'foto.jpg', 'image/jpeg', b'\xff\xd8foto', 3))
+        self.assertIn("'REQUISICION'", inserts[0][0])
+        connection.commit.assert_called_once()
+        self.assertIn('Se guardaron 1 archivo(s) en la requisición #7', result['message'])
+
+    def test_failed_delivery_does_not_store_attachments(self):
+        connection = MagicMock()
+        data = self.data(attachments=[self.attachment()], requisition_id=7)
+        with patch('requisition_mail.send_requisition', side_effect=HTTPException(503, 'SMTP')), self.assertRaises(HTTPException):
+            self.send_endpoint(connection)(data, usuario_id=3)
+        connection.cursor.assert_not_called()
+
+    def test_storage_failure_keeps_sent_message_with_warning(self):
+        connection = MagicMock()
+        connection.cursor.return_value.execute.side_effect = RuntimeError('sin migracion')
+        data = self.data(attachments=[self.attachment()], requisition_id=7)
+        with patch('requisition_mail.send_requisition', return_value={'message': 'Enviado.'}):
+            result = self.send_endpoint(connection)(data, usuario_id=3)
+        self.assertIn('no se guardaron', result['message'])
 
     def data(self, **changes):
         return RequisitionMail(**(dict(to=['compras@example.com'], cc=['copia@example.com'], subject='Pedido', body='Revisar adjunto',

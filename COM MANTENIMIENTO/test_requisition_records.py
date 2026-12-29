@@ -1,4 +1,5 @@
 import unittest
+import unittest.mock
 from datetime import date
 from unittest.mock import MagicMock, patch
 import base64
@@ -181,15 +182,19 @@ class RecordsTests(unittest.TestCase):
     def test_confirmation_sends_saved_invoice_only_after_commit(self):
         self.cursor.execute.return_value.fetchone.side_effect = [
             (self.requisition.model_dump_json(), None, None), (1,), ('UN',), None, (42,)]
-        def send(mail, connect, invoice):
+        def send(mail, connect, invoice, include_request_photos=False, stored_documents=()):
+            self.assertTrue(include_request_photos, 'el correo de recepción incluye las fotos de la solicitud vinculada')
+            self.assertEqual(stored_documents, [('cotizacion.pdf', 'application/pdf', b'%PDF-cot')])
             self.connection.commit.assert_called_once()
             self.assertEqual(invoice.decoded()[0], b'%PDF-factura')
             self.assertIn('F-1', mail.body)
             self.assertIn('Rodamiento: 3 UN', mail.body)
             self.assertEqual(mail.to, ['compras@example.com'])
             return {'message': 'Confirmación enviada'}
-        with patch('requisition_records.send_requisition', side_effect=send):
+        with patch('requisition_records.send_requisition', side_effect=send), \
+                patch('requisition_records.requisition_documents', return_value=[('cotizacion.pdf', 'application/pdf', b'%PDF-cot')]) as documents:
             result = self.endpoint('/requisiciones-compra/{record_id}/recibir')(7,self.confirmation_receipt(),user=2)
+        documents.assert_called_once_with(unittest.mock.ANY, 7)
         self.assertEqual(result['status'], 'RECIBIDA')
         self.assertIn('message', result['confirmation'])
         self.assertTrue(any('INSERT INTO dbo.PurchaseRequisitionInvoices' in call.args[0] for call in self.cursor.execute.call_args_list))
@@ -282,9 +287,9 @@ class RecordsTests(unittest.TestCase):
 
     def test_document_list_reads_stored_files(self):
         self.cursor.execute.return_value.fetchone.return_value=('{}',None,None)
-        self.cursor.execute.return_value.fetchall.return_value=[(4,'factura.pdf','application/pdf',1200,'2026-01-02')]
+        self.cursor.execute.return_value.fetchall.return_value=[(4,'factura.pdf','application/pdf',1200,'2026-01-02','RECEPCION')]
         documents=self.endpoint('/requisiciones-compra/{record_id}/documentos','GET')(7,user=1)
-        self.assertEqual(documents,[dict(id=4,filename='factura.pdf',media_type='application/pdf',size=1200,created_at='2026-01-02')])
+        self.assertEqual(documents,[dict(id=4,filename='factura.pdf',media_type='application/pdf',size=1200,created_at='2026-01-02',kind='RECEPCION')])
         self.assertIn('RequisitionId=?',self.cursor.execute.call_args.args[0])
         self.assertNotIn('Content,',self.cursor.execute.call_args.args[0])
         self.cursor.execute.return_value.fetchone.return_value=None
