@@ -1752,6 +1752,33 @@ def listar_repuestos(usuario_id: int = Depends(obtener_usuario_activo)):
     return [convertir_repuesto(repuesto) for repuesto in repuestos]
 
 
+# Debe registrarse antes de /repuestos/{spare_part_id}.
+@app.get("/repuestos/precios-proveedor")
+def precios_proveedor_repuestos(usuario_id: int = Depends(obtener_usuario_activo)):
+    """Precio de referencia de cada repuesto: el del proveedor preferido o, si no hay, el menor registrado."""
+    try:
+        with closing(obtener_conexion()) as conexion:
+            filas = conexion.cursor().execute(
+                """
+                SELECT SparePartId, CurrentPrice, SupplierName, PreferredSupplier FROM (
+                    SELECT sps.SparePartId, sps.CurrentPrice, s.Name AS SupplierName, sps.PreferredSupplier,
+                           ROW_NUMBER() OVER (PARTITION BY sps.SparePartId
+                               ORDER BY sps.PreferredSupplier DESC, sps.CurrentPrice, s.Name) AS Orden
+                    FROM dbo.SparePartSuppliers sps
+                    INNER JOIN dbo.Suppliers s ON s.SupplierId = sps.SupplierId
+                    WHERE sps.CurrentPrice IS NOT NULL AND s.Active = 1
+                ) precios WHERE Orden = 1
+                """
+            ).fetchall()
+    except (pyodbc.Error, RuntimeError):
+        raise HTTPException(status_code=503, detail="No se pudieron consultar los precios de proveedores")
+    return [
+        {"spare_part_id": fila.SparePartId, "price": fila.CurrentPrice,
+         "supplier_name": fila.SupplierName, "preferred": bool(fila.PreferredSupplier)}
+        for fila in filas
+    ]
+
+
 @app.get("/categorias-repuestos", response_model=list[SparePartCategoryResponse])
 def listar_categorias_repuestos(usuario_id: int = Depends(obtener_usuario_activo)):
     try:
