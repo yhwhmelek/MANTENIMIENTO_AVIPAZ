@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { receiptTotal, receivedInRange, spendingSummary } from './requisitionSpending.js'
+import { isConsumableRequisition, receiptTotal, receivedInRange, spendingSummary } from './requisitionSpending.js'
 
 const received = (id, day, items, currency = 'USD') => ({ id, status: 'RECIBIDA', receipt: { purchased_on: day, currency, items } })
 const rows = [
@@ -24,4 +24,10 @@ assert.deepEqual(summary.months, [
 ])
 assert.deepEqual(spendingSummary([received(5, '2026-10-01', [{ quantity: 1, unit_cost: 5 }], 'EUR'), rows[0]]).totals,
   [{ currency: 'EUR', total: 5 }, { currency: 'USD', total: 25 }], 'no mezcla monedas')
+const req = (...types) => ({ requisition: { items: types.map(item_type => ({ item_type })) } })
+assert.equal(isConsumableRequisition(req('CONSUMIBLE')), true, 'diésel')
+assert.equal(isConsumableRequisition(req('CONSUMIBLE', 'CONSUMIBLE')), true)
+assert.equal(isConsumableRequisition(req('MATERIAL')), false, 'repuestos')
+assert.equal(isConsumableRequisition(req('COMPRA_MENOR')), false, 'compras menores no son energía')
+assert.equal(isConsumableRequisition(req()), false)
 console.log('requisitionSpending OK')

@@ -9,7 +9,7 @@ import signatureImage from './firma_correo.jpg'
 import { requestValidationError } from './requestValidationError'
 import RequisitionFlow from './RequisitionFlow'
 import RequisitionCosts from './RequisitionCosts'
-import { formatMoney, receiptTotal, receivedInRange, spendingSummary } from './requisitionSpending'
+import { formatMoney, isConsumableRequisition, receiptTotal, receivedInRange, spendingSummary } from './requisitionSpending'
 
 const fileBase64 = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({filename:file.name,content_base64:reader.result.split(',')[1]});reader.onerror=()=>reject(new Error(`No se pudo leer ${file.name}.`));reader.readAsDataURL(file)})
 
@@ -21,7 +21,7 @@ function MailModal({title,busy,onClose,error,children}){
 export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revision,onEdit,editingBusy}){
   const [rows,setRows]=useState([]),[selected,setSelected]=useState(null),[receipt,setReceipt]=useState(null)
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0)
-  const [invoices,setInvoices]=useState([]),[pendingOnly,setPendingOnly]=useState(isAdmin)
+  const [invoices,setInvoices]=useState([]),[pendingOnly,setPendingOnly]=useState(isAdmin),[hideConsumables,setHideConsumables]=useState(false)
   const [uploadStage,setUploadStage]=useState('')
   const [documents,setDocuments]=useState(null),[documentsError,setDocumentsError]=useState(''),[documentsVersion,setDocumentsVersion]=useState(0)
   useEffect(()=>{
@@ -57,20 +57,20 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
   }
   const [showMail,setShowMail]=useState(false),[message,setMessage]=useState('')
   const [mail,setMail]=useState({to:'',cc:'',subject:'',body:''})
-  const [showRequisitionMail,setShowRequisitionMail]=useState(false)
+  const [showRequisitionMail,setShowRequisitionMail]=useState(false),[showReceiptMail,setShowReceiptMail]=useState(false)
   const [requisitionMail,setRequisitionMail]=useState({to:DEFAULT_MAIL_TO,cc:DEFAULT_MAIL_CC,subject:'',body:''})
   const [requisitionAttachments,setRequisitionAttachments]=useState([]),[confirmationAttachments,setConfirmationAttachments]=useState([])
   const [contacts,setContacts]=useState([]),[contactsError,setContactsError]=useState('')
   const [supplierFilter,setSupplierFilter]=useState(''),[partFilter,setPartFilter]=useState('')
   const [costFrom,setCostFrom]=useState(''),[costTo,setCostTo]=useState('')
   useEffect(()=>{
-    if(!showMail&&!showRequisitionMail)return
+    if(!showMail&&!showRequisitionMail&&!showReceiptMail)return
     const controller=new AbortController()
     fetch(`${apiUrl}/contactos-correo`,{headers:{Authorization:`Bearer ${token}`},signal:controller.signal})
       .then(async r=>{const data=await r.json();if(!r.ok)throw new Error('No se pudieron cargar los contactos. Puedes escribir los correos.');setContacts(data);setContactsError('')})
       .catch(e=>{if(e.name!=='AbortError')setContactsError(e.message)})
     return()=>controller.abort()
-  },[showMail,showRequisitionMail,apiUrl,token])
+  },[showMail,showRequisitionMail,showReceiptMail,apiUrl,token])
   function addRecipient(field,email){
     if(!email)return
     setMail(current=>{const values=current[field].split(/[,;\s]+/).filter(Boolean);if(!values.some(v=>v.toLowerCase()===email.toLowerCase()))values.push(email);return {...current,[field]:values.join(', ')}})
@@ -104,8 +104,8 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     const partNames=items.map(item=>[item.description,item.internal_code,item.spare_part].filter(Boolean).join(' ')).join(' ')
     return normalizeSearch(supplierNames).includes(normalizeSearch(supplierFilter))&&normalizeSearch(partNames).includes(normalizeSearch(partFilter))
   }
-  const visibleRows=rows.filter(row=>(!pendingOnly||row.status==='PENDIENTE')&&matchesText(row)&&(!(costFrom||costTo)||receivedInRange([row],costFrom,costTo).length))
-  const spending=spendingSummary(receivedInRange(rows.filter(matchesText),costFrom,costTo))
+  const visibleRows=rows.filter(row=>(!pendingOnly||row.status==='PENDIENTE')&&(!hideConsumables||!isConsumableRequisition(row))&&matchesText(row)&&(!(costFrom||costTo)||receivedInRange([row],costFrom,costTo).length))
+  const spending=spendingSummary(receivedInRange(rows.filter(row=>matchesText(row)&&(!hideConsumables||!isConsumableRequisition(row))),costFrom,costTo))
   const headers={Authorization:`Bearer ${token}`,'Content-Type':'application/json'}
   useEffect(()=>{
     const controller=new AbortController()
@@ -116,7 +116,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     return()=>controller.abort()
   },[apiUrl,token,revision,refresh])
   function open(row){
-    setShowMail(false);setShowRequisitionMail(false);setMessage('');setRequisitionAttachments([]);setConfirmationAttachments([])
+    setShowMail(false);setShowRequisitionMail(false);setShowReceiptMail(false);setMessage('');setRequisitionAttachments([]);setConfirmationAttachments([])
     setMail({to:DEFAULT_MAIL_TO,cc:DEFAULT_MAIL_CC,subject:`Confirmación de recepción · Requisición #${row.id}`,body:'Estimados,\n\nConfirmamos la recepción del material de la requisición indicada. Se incluyen los datos de la compra y la factura, si fue adjuntada.\n\nSaludos cordiales,'})
     setSelected(row);setError('');setInvoices([])
     const d=new Date(),today=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
@@ -140,6 +140,19 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
       const response=await fetch(`${apiUrl}/requisiciones-compra/enviar`,{method:'POST',headers,body:JSON.stringify({requisition:selected.requisition,requisition_id:selected.id,...requisitionMail,to:addresses(requisitionMail.to),cc:addresses(requisitionMail.cc),attachments:files})})
       const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'No se pudo enviar la requisición.')
       setMessage(data.message);setShowRequisitionMail(false);setRequisitionAttachments([]);setDocumentsVersion(v=>v+1)
+    }catch(e){setError(e.message)}finally{submitting.current=false;setBusy(false)}
+  }
+  // Envía o reenvía la confirmación de llegada de una requisición ya recibida, con los documentos guardados.
+  async function sendReceiptMail(event){
+    event.preventDefault();if(busy||!selected||submitting.current)return
+    const addresses=value=>value.split(/[,;\s]+/).map(item=>item.trim()).filter(Boolean)
+    if(!addresses(mail.to).length||!mail.subject.trim()||!mail.body.trim()){setError('Completa el destinatario, asunto y mensaje del correo.');return}
+    submitting.current=true;setBusy(true);setError('');setMessage('')
+    try{
+      const files=await Promise.all(confirmationAttachments.map(fileBase64))
+      const response=await fetch(`${apiUrl}/requisiciones-compra/${selected.id}/confirmacion`,{method:'POST',headers,body:JSON.stringify({...mail,to:addresses(mail.to),cc:addresses(mail.cc),attachments:files})})
+      const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'No se pudo enviar la confirmación de recepción.')
+      setMessage(data.message);setShowReceiptMail(false);setConfirmationAttachments([])
     }catch(e){setError(e.message)}finally{submitting.current=false;setBusy(false)}
   }
   async function excel(row){
@@ -218,6 +231,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
       <label>Recibidas desde<input type="date" value={costFrom} max={costTo||undefined} onChange={e=>setCostFrom(e.target.value)}/></label>
       <label>Recibidas hasta<input type="date" value={costTo} min={costFrom||undefined} onChange={e=>setCostTo(e.target.value)}/></label>
       <label className="checkbox-field"><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/> Mostrar solo pendientes ({rows.filter(row=>row.status==='PENDIENTE').length})</label>
+      <label className="checkbox-field"><input type="checkbox" checked={hideConsumables} onChange={e=>setHideConsumables(e.target.checked)}/> Ocultar energía y consumibles ({rows.filter(isConsumableRequisition).length})</label>
     </div>
     <section className="requisition-spending" aria-label="Gasto de requisiciones recibidas"><h3>Gasto de requisiciones recibidas{costFrom||costTo?` · ${costFrom||'inicio'} a ${costTo||'hoy'}`:' · todo el historial'}</h3>
       {spending.totals.length?<><p>{spending.totals.map(t=><strong key={t.currency}>{formatMoney(t.total,t.currency)} </strong>)} en {spending.months.reduce((n,m)=>n+m.count,0)} requisición(es). Fecha del gasto: recepción. Las pendientes no suman.</p>
@@ -248,7 +262,16 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
         <label className="full-field">Documentos de confirmación (opcional)<input type="file" multiple onChange={addRequisitionAttachments}/></label>
         {!!requisitionAttachments.length&&<ul>{requisitionAttachments.map((file,index)=><li key={`${file.name}-${index}`}>{file.name} · {(file.size/1024/1024).toFixed(2)} MB <button type="button" className="secondary-action" onClick={()=>setRequisitionAttachments(files=>files.filter((_,i)=>i!==index))}>Quitar</button></li>)}</ul>}
       </div><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowRequisitionMail(false)}>Cancelar</button><button className="primary-action" disabled={busy}>{busy?'Enviando…':'Enviar correo con Excel'}</button></div></fieldset></form></MailModal>}
-      {selected.receipt&&<><h3>Compra registrada</h3><p>Documento: {selected.receipt.document_number} · Fecha: {selected.receipt.purchased_on} · Administrador: {selected.received_by}</p><RequisitionCosts key={`costs-${selected.id}`} row={selected} isAdmin={isAdmin} apiUrl={apiUrl} headers={headers} disabled={busy||editingBusy} onSaved={updated=>{setSelected(updated);setRows(items=>items.map(item=>item.id===updated.id?updated:item));setMessage(`Costos de la requisición #${updated.id} corregidos.`);window.dispatchEvent(new Event('stock-updated'))}}/></>}
+      {selected.receipt&&<><h3>Compra registrada</h3><p>Documento: {selected.receipt.document_number} · Fecha: {selected.receipt.purchased_on} · Administrador: {selected.received_by}</p><RequisitionCosts key={`costs-${selected.id}`} row={selected} isAdmin={isAdmin} apiUrl={apiUrl} headers={headers} disabled={busy||editingBusy} onSaved={updated=>{setSelected(updated);setRows(items=>items.map(item=>item.id===updated.id?updated:item));setMessage(`Costos de la requisición #${updated.id} corregidos.`);window.dispatchEvent(new Event('stock-updated'))}}/>
+        {isAdmin&&<button type="button" className="secondary-action" disabled={busy} onClick={()=>{setConfirmationAttachments([]);setError('');setShowReceiptMail(true)}}>Enviar confirmación de recepción por correo</button>}</>}
+      {showReceiptMail&&<MailModal title={`Confirmación de recepción · Requisición #${selected.id}`} busy={busy} error={error} onClose={()=>setShowReceiptMail(false)}><form onSubmit={sendReceiptMail}><fieldset disabled={busy} className="request-fields"><p>Se enviará el Excel de la requisición, el resumen de lo recibido con los costos actuales, los archivos guardados de la requisición y de la recepción{documents?.length?` (${documents.map(document=>document.filename).join(', ')})`:''} y las fotos de la solicitud de mejora vinculada. No se modifica la compra registrada.</p>
+        {contactsError&&<p role="alert">{contactsError}</p>}
+        <div className="motor-form-grid">{[['to','Para *'],['cc','Copia (CC)']].map(([field,label])=><label key={field}>{label}<input value={mail[field]} placeholder="correo@empresa.ec" onChange={e=>setMail(m=>({...m,[field]:e.target.value}))}/><select aria-label={`Añadir contacto a ${label}`} value="" onChange={e=>addRecipient(field,e.target.value)}><option value="">Añadir contacto…</option>{contacts.map((contact,i)=><option key={`${contact.email}-${i}`} value={contact.email}>{contact.name} · {contact.email}</option>)}</select></label>)}
+        <label className="full-field">Asunto *<input required maxLength={200} value={mail.subject} onChange={e=>setMail(m=>({...m,subject:e.target.value}))}/></label>
+        <label className="full-field">Mensaje *<textarea required rows={6} maxLength={10000} value={mail.body} onChange={e=>setMail(m=>({...m,body:e.target.value}))}/></label>
+        <label className="full-field">Documentos adicionales (opcional)<input type="file" multiple onChange={addConfirmationAttachments}/></label>
+        {!!confirmationAttachments.length&&<ul>{confirmationAttachments.map((file,index)=><li key={index}>{file.name} · {(file.size/1024/1024).toFixed(2)} MB <button type="button" className="secondary-action" onClick={()=>setConfirmationAttachments(files=>files.filter((_,i)=>i!==index))}>Quitar</button></li>)}</ul>}
+        </div><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowReceiptMail(false)}>Cancelar</button><button className="primary-action" disabled={busy}>{busy?'Enviando…':'Enviar confirmación'}</button></div></fieldset></form></MailModal>}
       {isAdmin&&selected.status==='PENDIENTE'&&<form id={`requisition-receipt-${selected.id}`} onSubmit={receive}><fieldset disabled={busy} className="request-fields"><h3>Confirmar llegada y registrar compra</h3><p>Indica las cantidades efectivamente recibidas y el precio unitario. Esta confirmación cierra la requisición. Para productos nuevos, crea primero el repuesto en Inventario. Los servicios no se ingresan como existencias.</p><div className="motor-form-grid">
         <label>Proveedor *<select required value={receipt.supplier_id} onChange={e=>change('supplier_id',e.target.value)}><option value="">Selecciona</option>{catalog.suppliers.map(s=><option key={s.supplier_id} value={s.supplier_id}>{s.name}</option>)}</select></label>
         <label>Fecha de recepción *<input required type="date" min={selected.requisition.requested_on} value={receipt.purchased_on} onChange={e=>change('purchased_on',e.target.value)}/></label>

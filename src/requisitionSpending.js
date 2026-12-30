@@ -39,3 +39,9 @@ export function spendingSummary(rows) {
     months: Object.values(months).sort((a, b) => a.month.localeCompare(b.month) || a.currency.localeCompare(b.currency)),
   }
 }
+
+// Requisición de energía y consumibles (combustible, etc.): todos sus ítems son de tipo CONSUMIBLE.
+export function isConsumableRequisition(row) {
+  const items = row?.requisition?.items || []
+  return items.length > 0 && items.every(item => item.item_type === 'CONSUMIBLE')
+}

@@ -46,6 +46,8 @@ export default function Dashboard({ apiUrl, token, currentUser, onUserChange, on
   const current = locate(navGroups, section)
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { if (window.location.hash !== `#${section}`) window.history.replaceState(null, '', `#${section}`) }, [section])
+  // Al cambiar de sección o de vista (ficha, intervenciones, componentes) la página empieza desde arriba.
+  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'auto' }) }, [section, historyMachineId, machineElementsMachineId])
   const [requisitionView, setRequisitionView] = useState(null)
   const [sparePartFilters, setSparePartFilters] = useState(EMPTY_SPARE_PART_FILTERS)
   function go(target, options = {}) {

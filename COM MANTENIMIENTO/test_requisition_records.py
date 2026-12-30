@@ -31,7 +31,7 @@ class RecordsTests(unittest.TestCase):
     def test_permissions(self):
         for route in self.app.routes:
             if hasattr(route, 'dependant'):
-                expected = self.admin if 'PUT' in route.methods or 'DELETE' in route.methods or route.path.endswith(('/recibir','/pendientes')) else self.active
+                expected = self.admin if 'PUT' in route.methods or 'DELETE' in route.methods or route.path.endswith(('/recibir','/pendientes','/confirmacion')) else self.active
                 self.assertIn(expected, [d.call for d in route.dependant.dependencies])
 
     def test_save_preserves_payload_without_purchase(self):
@@ -261,6 +261,33 @@ class RecordsTests(unittest.TestCase):
         self.assertEqual(result['confirmation']['error'], 'SMTP no disponible')
         self.connection.commit.assert_called_once()
         self.connection.rollback.assert_not_called()
+
+    def resend(self, received=True):
+        receipt = {'purchased_on': '2026-01-02', 'document_number': 'F-1', 'currency': 'USD',
+                   'items': [{'quantity': '3', 'unit_cost': '12.50'}]}
+        self.cursor.execute.return_value.fetchone.return_value = (
+            self.requisition.model_dump_json(), date(2026, 1, 2) if received else None, json.dumps(receipt) if received else None)
+        content = self.confirmation_receipt().confirmation
+        return self.endpoint('/requisiciones-compra/{record_id}/confirmacion')(7, content, user=2)
+
+    def test_resend_confirmation_uses_saved_receipt_and_documents(self):
+        def send(mail, connect, include_request_photos=False, stored_documents=()):
+            self.assertTrue(include_request_photos)
+            self.assertEqual([doc[0] for doc in stored_documents], ['cotizacion.pdf', 'factura.pdf'])
+            self.assertIn('Documento: F-1', mail.body)
+            self.assertIn('Rodamiento: 3 UN × 12.50 USD', mail.body)
+            return {'message': 'Confirmación enviada'}
+        with patch('requisition_records.send_requisition', side_effect=send) as sender, patch('requisition_records.requisition_documents', return_value=[('cotizacion.pdf', 'application/pdf', b'1')]), patch('requisition_records.receipt_documents', return_value=[('factura.pdf', 'application/pdf', b'2')]):
+            self.assertEqual(self.resend(), {'message': 'Confirmación enviada'})
+        sender.assert_called_once()
+        self.connection.commit.assert_not_called()
+
+    def test_resend_confirmation_requires_received_requisition(self):
+        with patch('requisition_records.send_requisition') as sender:
+            with self.assertRaises(HTTPException) as error:
+                self.resend(received=False)
+        self.assertEqual(error.exception.status_code, 409)
+        sender.assert_not_called()
 
     def test_duplicate_receipt_does_not_send_confirmation(self):
         self.cursor.execute.return_value.fetchone.return_value=(self.requisition.model_dump_json(),date.today(),'{}')

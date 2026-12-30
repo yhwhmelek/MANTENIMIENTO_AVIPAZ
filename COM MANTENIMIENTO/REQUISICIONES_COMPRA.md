@@ -37,6 +37,8 @@ Ejecutar `migrations/027_requisition_mail_documents.sql` después de la 023 y re
 
 El correo de confirmación de recepción adjunta el Excel, los archivos enviados con la requisición, los documentos de recepción, los documentos de confirmación adicionales, las fotos de la solicitud de mejora vinculada y la imagen del medio de pago del proveedor. El mensaje en pantalla enumera los adjuntos enviados. Muchos servidores de correo rechazan mensajes de más de 20–25 MB.
 
+Si la llegada se confirmó sin enviar el correo, o hay que reenviarlo, el administrador usa «Enviar confirmación de recepción por correo» en el detalle de la requisición recibida (`POST /requisiciones-compra/{id}/confirmacion`). Usa la recepción guardada con sus costos actuales y adjunta los documentos guardados de la requisición y de la recepción; no modifica la compra.
+
 ## Costos y gasto por período
 
 El historial muestra el total de cada requisición recibida (cantidad recibida × precio unitario) y un resumen del gasto con desglose mensual. Los filtros «Recibidas desde/hasta» usan la fecha de recepción; las requisiciones pendientes no suman porque aún no tienen precio. Si hay varias monedas, se totalizan por separado.

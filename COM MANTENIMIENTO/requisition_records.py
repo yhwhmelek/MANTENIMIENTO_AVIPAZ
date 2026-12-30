@@ -118,6 +118,23 @@ class ReceiptWrite(TextModel):
         return self.invoices or ([self.invoice] if self.invoice else [])
 
 
+def receipt_summary(record_id, requisition, purchased_on, document_number, currency, items):
+    """Resumen de la recepción que se añade al cuerpo del correo de confirmación."""
+    summary = (f'\n\nRecepción de requisición #{record_id}\n'
+               f'Fecha: {purchased_on} · Documento: {document_number}\n')
+    return summary + '\n'.join(
+        f'{requisition.items[index].description}: {quantity} {requisition.items[index].unit} × {unit_cost} {currency}'
+        for index, (quantity, unit_cost) in enumerate(items))
+
+
+def receipt_documents(connect, requisition_id):
+    """Facturas y documentos guardados al confirmar la llegada."""
+    with closing(connect()) as connection:
+        rows = connection.cursor().execute("""SELECT Filename, MediaType, Content FROM dbo.PurchaseRequisitionInvoices
+            WHERE RequisitionId=? AND DocumentKind='RECEPCION' ORDER BY InvoiceId""", requisition_id).fetchall()
+    return [(row[0], row[1], bytes(row[2])) for row in rows]
+
+
 def register_requisition_records(app, connect, active_user, admin_user):
     def validate_consumables(cursor, requisition):
         consumables = [item for item in requisition.items if item.item_type == 'CONSUMIBLE']
@@ -405,12 +422,8 @@ def register_requisition_records(app, connect, active_user, admin_user):
         result = transact(operation)
         if data.confirmation:
             # SMTP happens only after the receipt, invoice and inventory commit.
-            summary = (f'\n\nRecepción de requisición #{record_id}\n'
-                       f'Fecha: {data.purchased_on} · Documento: {data.document_number}\n')
-            summary += '\n'.join(
-                f'{saved_requisition.items[index].description}: {item.quantity} '
-                f'{saved_requisition.items[index].unit} × {item.unit_cost} {data.currency}'
-                for index, item in enumerate(data.items))
+            summary = receipt_summary(record_id, saved_requisition, data.purchased_on, data.document_number,
+                                      data.currency, [(item.quantity, item.unit_cost) for item in data.items])
             try:
                 try:
                     stored_documents = requisition_documents(connect, record_id)
@@ -428,3 +441,27 @@ def register_requisition_records(app, connect, active_user, admin_user):
             except Exception:
                 result['confirmation'] = {'error': 'No se pudo confirmar el envío del correo. Verifica con los destinatarios antes de reenviar.'}
         return result
+
+    @app.post('/requisiciones-compra/{record_id}/confirmacion')
+    def resend_confirmation(record_id: int, data: ConfirmationMailContent, user: int = Depends(admin_user)):
+        """Envía (o reenvía) el correo de recepción de una requisición ya recibida, con los documentos guardados."""
+        try:
+            with closing(connect()) as connection:
+                row = get_record(connection.cursor(), record_id)
+        except pyodbc.Error:
+            raise HTTPException(503, 'No se pudo leer la requisición. Verifica la conexión.')
+        if row[1] is None or not row[2]:
+            raise HTTPException(409, 'Primero confirma la llegada de la requisición')
+        requisition = RequisitionWrite.model_validate_json(row[0])
+        receipt = json.loads(row[2])
+        items = receipt.get('items') or []
+        summary = receipt_summary(record_id, requisition, receipt.get('purchased_on', ''), receipt.get('document_number', ''),
+                                  receipt.get('currency', 'USD'), [(item.get('quantity'), item.get('unit_cost')) for item in items])
+        try:
+            documents = requisition_documents(connect, record_id) + receipt_documents(connect, record_id)
+        except Exception:
+            documents = []
+            summary += '\n\nAviso: no se pudieron adjuntar los documentos guardados de la requisición.'
+        mail = RequisitionMail(requisition=requisition, **data.model_dump())
+        mail.body += summary
+        return send_requisition(mail, connect, include_request_photos=True, stored_documents=documents)
