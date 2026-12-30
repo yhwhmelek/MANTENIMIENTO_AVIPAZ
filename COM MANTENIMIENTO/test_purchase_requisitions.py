@@ -124,4 +124,25 @@ class ConsumablePriceTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             RequisitionWrite(**self.payload(unit_price=-1))
 
+
+class MinorPurchaseTests(unittest.TestCase):
+    def payload(self, **item):
+        return dict(department='Mantenimiento', requester='Prueba', requested_on='2026-12-01', urgent=True,
+                    items=[dict(item_type='COMPRA_MENOR', supplier_id=2, description='Guantes de nitrilo',
+                                quantity=5, unit='CAJA') | item])
+
+    def test_minor_purchase_without_machine_or_improvement(self):
+        from purchase_requisitions import RequisitionWrite
+        saved = RequisitionWrite(**self.payload(unit_price='3.50'))
+        self.assertEqual(saved.items[0].item_type, 'COMPRA_MENOR')
+        self.assertIsNone(saved.improvement_request_id)
+        self.assertIsNone(saved.items[0].machine_id)
+
+    def test_minor_purchase_rejects_inventory_links_and_requires_supplier(self):
+        from pydantic import ValidationError
+        from purchase_requisitions import RequisitionWrite
+        for item in [dict(supplier_id=None), dict(spare_part_id=3), dict(machine_id=4), dict(tower_id=1), dict(consumable_id=1)]:
+            with self.subTest(item=item), self.assertRaises(ValidationError):
+                RequisitionWrite(**self.payload(**item))
+
 if __name__=='__main__':unittest.main()

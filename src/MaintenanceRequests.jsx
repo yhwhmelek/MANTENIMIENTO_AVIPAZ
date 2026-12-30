@@ -94,6 +94,12 @@ export default function MaintenanceRequests({ apiUrl, token, currentUser, open, 
     }
     return data
   }
+  // Recarga puntual: el sondeo se pausa con una solicitud abierta para no alterar formularios,
+  // así que se refresca al abrirla y cuando el servidor rechaza una acción por datos desactualizados.
+  async function reloadRows(){
+    try{const data=await request('/solicitudes-mantenimiento');if(Array.isArray(data))setRows(data)}catch{/* el sondeo general informa los errores */}
+  }
+  useEffect(()=>{if(selected!==null&&(open||alertsOpen))reloadRows()},[selected])
   useEffect(()=>{
     if((!open&&!alertsOpen)||selected!==null)return
     const controller=new AbortController(); let pending=false
@@ -220,7 +226,7 @@ export default function MaintenanceRequests({ apiUrl, token, currentUser, open, 
     if(submitting.current)return
     submitting.current=true;setBusy(true);setFormError('')
     try{const result=await request(`/solicitudes-mantenimiento${suffix}`,{method:'POST',body:payload?JSON.stringify(payload):undefined});const message=suffix.includes('/atender')?'Trabajo aceptado e iniciado.':suffix.includes('/completar')?'Trabajo entregado correctamente.':suffix.includes('/recibir')?'Recepción confirmada y solicitud cerrada.':'Operación completada correctamente.';setFlowMessage(message);setSelected(null);setForm(null);setPhoto(null);setMode('');setVersion(v=>v+1);window.dispatchEvent(new Event('stock-updated'))}
-    catch(err){setFormError(err.message);setVersion(v=>v+1)}finally{submitting.current=false;setBusy(false)}
+    catch(err){setFormError(err.message);setVersion(v=>v+1);await reloadRows()}finally{submitting.current=false;setBusy(false)}
   }
   function startWork(){
     if(!row||row.status!=='PENDIENTE'||!canExecute(row)||executionBlock)return

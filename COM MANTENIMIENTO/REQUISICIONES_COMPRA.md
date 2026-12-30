@@ -43,6 +43,10 @@ El historial muestra el total de cada requisición recibida (cantidad recibida �
 
 En el detalle, los administradores pueden usar **Corregir costos** para cambiar los precios unitarios y la moneda (`PUT /requisiciones-compra/{id}/costos`). Las cantidades no cambian. Los repuestos de inventario actualizan también el costo de su compra registrada, de modo que los reportes de compras coinciden con la requisición.
 
+## Compras menores (uso general)
+
+El tipo **Compras menores (uso general)** sirve para productos de uso general (limpieza, oficina, EPP, ferretería menor) que no ingresan al inventario ni se vinculan a una máquina o solicitud de mejora. Cada ítem requiere descripción, proveedor, cantidad y unidad; el precio unitario estimado es opcional y se precarga en la recepción. No exige cotización adjunta. Se guarda, envía, recibe y costea con el mismo flujo; al recibirla se registra el costo sin crear existencias. El tipo `COMPRA_MENOR` no puede recibirse como repuesto de inventario. El **Material sin inventario** mantiene su regla: máquina o solicitud de mejora y cotización.
+
 ## Energía y consumibles
 
 El tipo de requisición **Energía / consumibles** permite registrar GLP, diésel, gasolina, energía eléctrica, agua y otros consumibles que no ingresan al inventario de repuestos. Cada ítem conserva su descripción, cantidad, unidad y especificaciones; al confirmar la recepción se registra el costo sin crear existencias ni movimientos de stock.

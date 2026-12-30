@@ -30,6 +30,13 @@ class DiagnosticTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 422)
         self.assertIn('posterior al corte', str(log.call_args))
 
+    async def test_conflict_reason_logged(self):
+        with patch('request_diagnostics.logger.warning') as log:
+            response = await self.app.exception_handlers[HTTPException](self.request, HTTPException(409, 'Esta solicitud ya fue atendida'))
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('409', str(log.call_args))
+        self.assertIn('ya fue atendida', str(log.call_args))
+
     async def test_other_status_not_logged_as_validation(self):
         with patch('request_diagnostics.logger.warning') as log:
             response = await self.app.exception_handlers[HTTPException](self.request, HTTPException(403,'Sin permiso'))

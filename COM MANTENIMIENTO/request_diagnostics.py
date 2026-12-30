@@ -21,6 +21,6 @@ def register_request_diagnostics(app):
 
     @app.exception_handler(HTTPException)
     async def business_error(request, exc):
-        if exc.status_code == 422 and request.url.path.startswith('/solicitudes-mantenimiento'):
-            logger.warning('Solicitud rechazada 422 | %s %s | %s', request.method, request.url.path, exc.detail)
+        if exc.status_code in (409, 422) and request.url.path.startswith('/solicitudes-mantenimiento'):
+            logger.warning('Solicitud rechazada %s | %s %s | %s', exc.status_code, request.method, request.url.path, exc.detail)
         return await http_exception_handler(request, exc)

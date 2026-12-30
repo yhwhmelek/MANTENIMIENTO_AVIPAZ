@@ -25,7 +25,7 @@ class TextModel(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
 
 class RequisitionItem(TextModel):
-    item_type: Literal['MATERIAL', 'MATERIAL_LIBRE', 'SERVICIO', 'CONSUMIBLE'] = 'MATERIAL'
+    item_type: Literal['MATERIAL', 'MATERIAL_LIBRE', 'SERVICIO', 'CONSUMIBLE', 'COMPRA_MENOR'] = 'MATERIAL'
     spare_part_id: int | None = Field(default=None, gt=0)
     consumable_id: int | None = Field(default=None, gt=0)
     tower_id: int | None = Field(default=None, gt=0)
@@ -48,6 +48,9 @@ class RequisitionItem(TextModel):
             raise ValueError('El material sin inventario no debe vincularse a un repuesto')
         if self.item_type == 'MATERIAL_LIBRE' and self.supplier_id is None:
             raise ValueError('Selecciona un proveedor para el material sin inventario')
+        # Compra menor: productos de uso general sin inventario, maquina ni solicitud de mejora.
+        if self.item_type == 'COMPRA_MENOR' and self.supplier_id is None:
+            raise ValueError('Selecciona un proveedor para la compra menor')
         if self.item_type != 'CONSUMIBLE' and self.consumable_id is not None:
             raise ValueError('El consumible solo puede vincularse a un item tipo CONSUMIBLE')
         return self

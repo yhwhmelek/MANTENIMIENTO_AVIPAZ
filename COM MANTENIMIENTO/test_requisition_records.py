@@ -149,6 +149,29 @@ class RecordsTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             CostsWrite(items=[{'unit_cost': -1}])
 
+    def test_minor_purchase_receipt_records_cost_without_inventory(self):
+        self.requisition.items[0] = self.requisition.items[0].model_copy(update={
+            'item_type': 'COMPRA_MENOR', 'supplier_id': 1, 'description': 'Cinta aislante', 'unit': 'ROLLO'})
+        self.cursor.execute.return_value.fetchone.side_effect = [
+            (self.requisition.model_dump_json(), None, None), (1,)]
+        data = self.receipt.model_dump()
+        data['items'] = [dict(item_type='COMPRA_MENOR', quantity=4, unit_cost='1.25')]
+        result = self.endpoint('/requisiciones-compra/{record_id}/recibir')(7, ReceiptWrite(**data), user=2)
+        self.assertEqual(result['purchase_ids'], [None])
+        sql = ' '.join(call.args[0] for call in self.cursor.execute.call_args_list)
+        self.assertNotIn('dbo.SparePartPurchases', sql)
+        saved = json.loads(self.cursor.execute.call_args.args[2])
+        self.assertEqual((saved['items'][0]['item_type'], saved['items'][0]['unit_cost']), ('COMPRA_MENOR', '1.25'))
+
+    def test_minor_purchase_cannot_be_received_as_inventory(self):
+        self.requisition.items[0] = self.requisition.items[0].model_copy(update={'item_type': 'COMPRA_MENOR', 'supplier_id': 1})
+        self.cursor.execute.return_value.fetchone.side_effect = [
+            (self.requisition.model_dump_json(), None, None), (1,)]
+        with self.assertRaises(HTTPException) as error:
+            self.endpoint('/requisiciones-compra/{record_id}/recibir')(7, self.receipt, user=2)
+        self.assertEqual(error.exception.status_code, 422)
+        self.connection.commit.assert_not_called()
+
     def test_service_receipt_records_cost_without_inventory(self):
         self.requisition.items[0].item_type = 'SERVICIO'
         self.cursor.execute.return_value.fetchone.side_effect = [

@@ -1,4 +1,4 @@
-import { requisitionCc } from './requisitionCc.js'
+import { DEFAULT_MAIL_CC, DEFAULT_MAIL_TO, requisitionCc } from './requisitionCc.js'
 import { priceText } from './unitPrice'
 import ImageAttachment from './ImageAttachment'
 import { imageToDataUrl } from './imageUpload'
@@ -10,8 +10,6 @@ import RequisitionFlow from './RequisitionFlow'
 import RequisitionCosts from './RequisitionCosts'
 import { formatMoney, receiptTotal, receivedInRange, spendingSummary } from './requisitionSpending'
 
-const DEFAULT_MAIL_TO = 'adquisiciones@avipaz.ec, compras@avipaz.ec, contabilidadgeneral@avipaz.ec, contabilidad2@avipaz.ec, epazmino@avipaz.ec'
-const DEFAULT_MAIL_CC = 'mantenimientosamanga@avipaz.ec'
 const fileBase64 = file => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({filename:file.name,content_base64:reader.result.split(',')[1]});reader.onerror=()=>reject(new Error(`No se pudo leer ${file.name}.`));reader.readAsDataURL(file)})
 
 // Ventana emergente para redactar correos sin desplazar el detalle de la requisición.
@@ -227,7 +225,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
         {!!invoices.length&&<ul>{invoices.map((file,index)=><li key={`${file.name}-${index}`}>{file.name} · {(file.size/1024/1024).toFixed(2)} MB <button type="button" className="secondary-action" onClick={()=>setInvoices(files=>files.filter((_,i)=>i!==index))}>Quitar</button></li>)}</ul>}
         <label>Moneda *<input required pattern="[A-Z]{3}" maxLength={3} value={receipt.currency} onChange={e=>change('currency',e.target.value.toUpperCase())}/></label>
       </div>{receipt.items.map((item,i)=><div className="request-detail" key={i}><strong>{selected.requisition.items[i].description} · Unidad: {selected.requisition.items[i].unit}</strong><div className="motor-form-grid">
-        <label>Tipo de recepción<select value={item.item_type||'MATERIAL'} disabled={selected.requisition.items[i].item_type!=='MATERIAL'} onChange={e=>setReceipt(r=>({...r,items:r.items.map((row,n)=>n===i?{...row,item_type:e.target.value,spare_part_id:''}:row)}))}><option value="MATERIAL">Material / repuesto</option><option value="SERVICIO">Servicio / actividad (sin inventario)</option><option value="CONSUMIBLE">Energía / consumible (sin inventario)</option></select></label>
+        <label>Tipo de recepción<select value={item.item_type||'MATERIAL'} disabled={selected.requisition.items[i].item_type!=='MATERIAL'} onChange={e=>setReceipt(r=>({...r,items:r.items.map((row,n)=>n===i?{...row,item_type:e.target.value,spare_part_id:''}:row)}))}><option value="MATERIAL">Material / repuesto</option><option value="SERVICIO">Servicio / actividad (sin inventario)</option><option value="CONSUMIBLE">Energía / consumible (sin inventario)</option>{selected.requisition.items[i].item_type==='MATERIAL_LIBRE'&&<option value="MATERIAL_LIBRE">Material sin inventario</option>}{selected.requisition.items[i].item_type==='COMPRA_MENOR'&&<option value="COMPRA_MENOR">Compra menor (sin inventario)</option>}</select></label>
         {item.item_type==='MATERIAL'&&<label>Repuesto de inventario *<select required value={item.spare_part_id} onChange={e=>itemChange(i,'spare_part_id',e.target.value)}><option value="">Selecciona</option>{catalog.parts.map(p=><option key={p.spare_part_id} value={p.spare_part_id}>{p.internal_code} · {p.description} ({p.unit_of_measure})</option>)}</select></label>}
         <label>Cantidad recibida *<input required type="number" min="0.01" max="99999999.99" step="0.01" value={item.quantity} onChange={e=>itemChange(i,'quantity',e.target.value)}/></label>
         <label>Precio unitario *<input required type="number" min="0" step="0.0001" value={item.unit_cost} onChange={e=>itemChange(i,'unit_cost',e.target.value)}/></label>
