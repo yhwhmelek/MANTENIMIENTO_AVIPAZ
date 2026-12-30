@@ -30,15 +30,31 @@ export function machinePlans(catalog, machine, elements = [], hourStates = []) {
 const TYPE_LABELS = {PREVENTIVO: 'Preventivo', CORRECTIVO: 'Correctivo', MEJORA_TECNICA: 'Mejora técnica', PREDICTIVO: 'Predictivo'}
 export const typeLabel = type => TYPE_LABELS[type] || (type ? String(type).replace(/_/g, ' ').toLowerCase() : 'Sin tipo')
 
+// Número de solicitud que generó una intervención ("Solicitud #12: ..."), para registros sin vínculo guardado.
+const requestIdInText = text => Number(/^Solicitud #(\d+):/.exec(text || '')?.[1]) || null
+
 // Une solicitudes de mantenimiento e intervenciones registradas en una sola línea de tiempo, de la más reciente a la más antigua.
+// La intervención creada al entregar una solicitud es el mismo trabajo: se muestra solo la solicitud, con el número de intervención.
 export function machineTimeline(requests, interventions, machineId) {
-  const fromRequests = (requests || []).filter(row => Number(row.machine_id ?? row.request_data?.machine_id) === Number(machineId)).map(row => ({
+  const machineRequests = (requests || []).filter(row => Number(row.machine_id ?? row.request_data?.machine_id) === Number(machineId))
+  const linked = new Map()
+  for (const row of machineRequests) if (row.maintenance_event_id) linked.set(Number(row.maintenance_event_id), row.id)
+  const requestIds = new Set(machineRequests.map(row => Number(row.id)))
+  const eventOf = new Map()
+  for (const event of interventions || []) {
+    const fromText = requestIdInText(event.description)
+    const requestId = linked.get(Number(event.maintenance_event_id)) ?? (fromText && requestIds.has(fromText) ? fromText : null)
+    if (requestId != null) eventOf.set(Number(requestId), event.maintenance_event_id)
+  }
+  const merged = new Set(eventOf.values())
+  const fromRequests = machineRequests.map(row => ({
     key: `r-${row.id}`, kind: 'request', id: row.id, date: String(row.completed_at || row.requested_at || '').slice(0, 10),
     type: row.request_data?.maintenance_type, status: row.status,
     text: row.request_data?.preventive ? (row.request_data.description || 'Orden preventiva') : (row.request_data?.failure || row.request_data?.description || 'Solicitud'),
     by: row.executor_name || row.assignee_name || row.requester_name || '',
+    eventId: eventOf.get(Number(row.id)) ?? null,
   }))
-  const fromEvents = (interventions || []).map(event => ({
+  const fromEvents = (interventions || []).filter(event => !merged.has(event.maintenance_event_id)).map(event => ({
     key: `e-${event.maintenance_event_id}`, kind: 'event', id: event.maintenance_event_id, date: String(event.performed_on || '').slice(0, 10),
     type: event.maintenance_type, status: 'REGISTRADA', text: event.description || 'Intervención',
     by: event.element_name ? `${event.element_code ? `${event.element_code} · ` : ''}${event.element_name}` : '',

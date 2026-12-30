@@ -105,7 +105,7 @@ export default function MachineSheet({apiUrl, token, machine, currentUser, onClo
           {timeline.length ? <ol className="sheet-timeline">{timeline.map(item => <li key={item.key}>
             <time>{item.date || '—'}</time>
             <div><strong>{item.kind === 'request' ? <button type="button" className="link-button" onClick={() => openRequest(item.id)}>Solicitud #{item.id}</button> : `Intervención #${item.id}`}</strong> <span className="sheet-chip">{typeLabel(item.type)}</span> <span className="sheet-chip">{REQUEST_STATUS[item.status] || item.status}</span>
-              <p>{item.text}</p>{item.by && <small>{item.by}</small>}</div>
+              <p>{item.text}</p>{item.by && <small>{item.by}</small>}{item.eventId && <small> · Intervención #{item.eventId} (repuestos y trabajo registrados)</small>}</div>
           </li>)}</ol> : !loading && <p className="empty-state">Sin solicitudes ni intervenciones registradas.</p>}
           <div className="sheet-actions"><button type="button" className="secondary-action" onClick={() => { onClose(); onHistory(machine) }}>Registrar o ver intervenciones</button></div></>}
 

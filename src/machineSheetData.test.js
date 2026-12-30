@@ -50,3 +50,20 @@ test('historial une solicitudes e intervenciones por fecha descendente', () => {
   assert.equal(timeline[2].date, '2026-11-03')
   assert.equal(timeline[1].by, 'M · Motor')
 })
+
+test('la intervención generada por una solicitud no se duplica en el historial', () => {
+  const requests = [
+    {id: 12121, machine_id: 7, maintenance_event_id: 40, requested_at: '2026-12-01T10:00:00', completed_at: '2026-12-02T10:00:00', status: 'CERRADA', request_data: {maintenance_type: 'CORRECTIVO', description: 'Cambio de rodamientos'}},
+    {id: 12130, machine_id: 7, requested_at: '2026-12-05T10:00:00', completed_at: '2026-12-06T10:00:00', status: 'POR_RECIBIR', request_data: {maintenance_type: 'CORRECTIVO', description: 'Ajuste de banda'}},
+  ]
+  const events = [
+    {maintenance_event_id: 40, performed_on: '2026-12-02', maintenance_type: 'CORRECTIVO', description: 'Solicitud #12121: Se cambiaron rodamientos'},
+    {maintenance_event_id: 41, performed_on: '2026-12-06', maintenance_type: 'CORRECTIVO', description: 'Solicitud #12130: Se ajustó la banda'},
+    {maintenance_event_id: 42, performed_on: '2026-12-07', maintenance_type: 'PREVENTIVO', description: 'Solicitud #999: solicitud no visible para el usuario'},
+    {maintenance_event_id: 43, performed_on: '2026-11-15', maintenance_type: 'PREVENTIVO', description: 'Lubricación registrada a mano'},
+  ]
+  const timeline = machineTimeline(requests, events, 7)
+  assert.deepEqual(timeline.map(item => item.key), ['e-42', 'r-12130', 'r-12121', 'e-43'])
+  assert.equal(timeline.find(item => item.key === 'r-12121').eventId, 40, 'vínculo guardado')
+  assert.equal(timeline.find(item => item.key === 'r-12130').eventId, 41, 'vínculo por el texto de la intervención')
+})
