@@ -136,6 +136,27 @@ class PriorityTests(unittest.TestCase):
         part=saved['planning']['requested_parts'][0]
         self.assertEqual((part['spare_part_id'],part['quantity'],part['machine_code']),(25,'2','M-01'))
 
+    def ready_plan_with_part(self, quantity):
+        self.original['priority_validation']={'factors':{'n':2,'i':2,'c':2}}
+        relation=(17,1,10,25,'ROD-01','Rodamiento','UN','M-01','Molino','MOT-01','Motor principal')
+        stock=[('ROD-01','Rodamiento','UN'),None,(3,),(1,)]  # existencia: 0 + 3 comprados - 1 usado = 2
+        self.cursor.execute.return_value.fetchone.side_effect=[self.lock(),('Técnico','MECANICO'),relation,*stock,('Jefe',)]
+        self.cursor.execute.return_value.fetchall.return_value=[]
+        return self.plan(condition='LISTA',starts_at='2026-01-01T09:00',estimated_duration_minutes=60,
+            requested_parts=[{'machine_spare_part_id':17,'quantity':quantity}])
+
+    def test_ready_planning_rejects_parts_without_stock(self):
+        with self.assertRaises(HTTPException) as error:
+            self.endpoint('programar')(1,self.ready_plan_with_part('3'),usuario_id=9)
+        self.assertEqual(error.exception.status_code,422)
+        self.assertIn('ROD-01 (disponible 2, requerido 3 UN)',error.exception.detail)
+        self.assertIn('Espera de repuestos',error.exception.detail)
+
+    def test_ready_planning_accepts_parts_with_stock(self):
+        self.endpoint('programar')(1,self.ready_plan_with_part('2'),usuario_id=9)
+        saved=json.loads(self.cursor.execute.call_args.args[1])['planning']
+        self.assertEqual((saved['condition'],saved['requested_parts'][0]['stock_at_planning']),('LISTA','2'))
+
     def test_programming_accepts_active_contractor(self):
         self.original['priority_validation']={'factors':{'n':2,'i':2,'c':2}}
         self.cursor.execute.return_value.fetchone.side_effect=[self.lock(),('Servicio externo','ELECTRICO'),('Jefe',)]

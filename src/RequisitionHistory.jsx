@@ -1,5 +1,6 @@
 import { DEFAULT_MAIL_CC, DEFAULT_MAIL_TO, requisitionCc } from './requisitionCc.js'
 import { priceText } from './unitPrice'
+import { emptyPrice, supplierPrice } from './supplierPrice'
 import ImageAttachment from './ImageAttachment'
 import { imageToDataUrl } from './imageUpload'
 import {useEffect, useRef, useState} from 'react'
@@ -33,6 +34,27 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     return()=>controller.abort()
   },[selected?.id,selected?.status,documentsVersion,apiUrl,token])
   const submitting=useRef(false)
+  const priceRelations=useRef({})
+  // Proveedores (con precio por defecto) de un repuesto o consumible; se guardan en memoria.
+  function loadRelations(kind,id){
+    const key=`${kind}:${id}`
+    if(!priceRelations.current[key])priceRelations.current[key]=fetch(`${apiUrl}/${kind}/${id}/proveedores`,{headers:{Authorization:`Bearer ${token}`}})
+      .then(r=>r.ok?r.json():[]).catch(()=>{delete priceRelations.current[key];return []})
+    return priceRelations.current[key]
+  }
+  // Completa el precio unitario con el del proveedor si el campo está vacío o fue completado automáticamente.
+  async function fillPrice(index,{partId,consumableId,supplierId}){
+    const kind=partId?'repuestos':consumableId?'consumibles':null
+    if(!kind)return
+    const id=partId||consumableId
+    const price=supplierPrice(await loadRelations(kind,id),supplierId)
+    if(price==null)return
+    setReceipt(r=>{
+      const item=r?.items[index]
+      if(!item||(String(item.spare_part_id||'')!==String(partId||'')&&kind==='repuestos')||!(emptyPrice(item.unit_cost)||item.price_auto))return r
+      return {...r,items:r.items.map((row,n)=>n===index?{...row,unit_cost:priceText(price),price_auto:true}:row)}
+    })
+  }
   const [showMail,setShowMail]=useState(false),[message,setMessage]=useState('')
   const [mail,setMail]=useState({to:'',cc:'',subject:'',body:''})
   const [showRequisitionMail,setShowRequisitionMail]=useState(false)
@@ -98,7 +120,11 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     setMail({to:DEFAULT_MAIL_TO,cc:DEFAULT_MAIL_CC,subject:`Confirmación de recepción · Requisición #${row.id}`,body:'Estimados,\n\nConfirmamos la recepción del material de la requisición indicada. Se incluyen los datos de la compra y la factura, si fue adjuntada.\n\nSaludos cordiales,'})
     setSelected(row);setError('');setInvoices([])
     const d=new Date(),today=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
-    setReceipt({supplier_id:catalog.suppliers.find(s=>s.name===row.requisition.supplier)?.supplier_id||'',purchased_on:today,document_number:'',currency:'USD',items:row.requisition.items.map(i=>({item_type:i.item_type||'MATERIAL',spare_part_id:i.spare_part_id||'',quantity:i.quantity,unit_cost:priceText(i.unit_price)}))})
+    const receiptSupplier=catalog.suppliers.find(s=>s.name===row.requisition.supplier)?.supplier_id||''
+    setReceipt({supplier_id:receiptSupplier,purchased_on:today,document_number:'',currency:'USD',items:row.requisition.items.map(i=>({item_type:i.item_type||'MATERIAL',spare_part_id:i.spare_part_id||'',quantity:i.quantity,unit_cost:priceText(i.unit_price)}))})
+    if(row.status==='PENDIENTE')row.requisition.items.forEach((i,index)=>{
+      if(emptyPrice(i.unit_price))fillPrice(index,{partId:i.spare_part_id,consumableId:i.consumable_id,supplierId:i.supplier_id||receiptSupplier})
+    })
   }
   function openRequisitionMail(){
     setRequisitionMail({to:DEFAULT_MAIL_TO,cc:requisitionCc(DEFAULT_MAIL_TO, DEFAULT_MAIL_CC, selected.requisition, catalog.suppliers),subject:`Requisición de compra #${selected.id}`,body:'Estimados,\n\nAdjunto la requisición de compra para su revisión y gestión.\n\nSaludos cordiales,'})
@@ -151,7 +177,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
       }
       setUploadStage(sendEmail?'Guardando recepción y enviando confirmación…':'Guardando recepción…')
       const confirmationFiles=await Promise.all(confirmationAttachments.map(fileBase64))
-      const r=await fetch(`${apiUrl}/requisiciones-compra/${selected.id}/recibir`,{method:'POST',headers,body:JSON.stringify({...receipt,items:receipt.items.map(item=>({...item,spare_part_id:item.item_type==='MATERIAL'?item.spare_part_id:null})),invoices:attachments,confirmation:sendEmail?{...mail,to:addresses(mail.to),cc:addresses(mail.cc),attachments:confirmationFiles}:null})})
+      const r=await fetch(`${apiUrl}/requisiciones-compra/${selected.id}/recibir`,{method:'POST',headers,body:JSON.stringify({...receipt,items:receipt.items.map(({price_auto,...item})=>({...item,spare_part_id:item.item_type==='MATERIAL'?item.spare_part_id:null})),invoices:attachments,confirmation:sendEmail?{...mail,to:addresses(mail.to),cc:addresses(mail.cc),attachments:confirmationFiles}:null})})
       const data=await r.json();if(!r.ok)throw new Error(requestValidationError(data))
       setSelected(null);setRefresh(v=>v+1)
       setShowMail(false)
@@ -178,7 +204,13 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
     }catch(e){setError(e.message)}finally{setBusy(false);setUploadStage('')}
   }
   function change(key,value){setReceipt(r=>({...r,[key]:value}))}
-  function itemChange(index,key,value){setReceipt(r=>({...r,items:r.items.map((i,n)=>n===index?{...i,[key]:value}:i)}))}
+  function itemChange(index,key,value){
+    setReceipt(r=>({...r,items:r.items.map((i,n)=>n===index?{...i,[key]:value,...(key==='unit_cost'?{price_auto:false}:{})}:i)}))
+    if(key==='spare_part_id'&&value){
+      const original=selected?.requisition.items[index]
+      fillPrice(index,{partId:value,supplierId:original?.supplier_id||receipt?.supplier_id})
+    }
+  }
   return <section className="request-detail"><h2>Requisiciones guardadas</h2><button type="button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Actualizar historial</button>
     <div className="requisition-filters">
       <label>Buscar por proveedor<input type="search" value={supplierFilter} onChange={e=>setSupplierFilter(e.target.value)} placeholder="Escribe el proveedor..." /></label>
@@ -228,7 +260,7 @@ export default function RequisitionHistory({apiUrl,token,isAdmin,catalog,revisio
         <label>Tipo de recepción<select value={item.item_type||'MATERIAL'} disabled={selected.requisition.items[i].item_type!=='MATERIAL'} onChange={e=>setReceipt(r=>({...r,items:r.items.map((row,n)=>n===i?{...row,item_type:e.target.value,spare_part_id:''}:row)}))}><option value="MATERIAL">Material / repuesto</option><option value="SERVICIO">Servicio / actividad (sin inventario)</option><option value="CONSUMIBLE">Energía / consumible (sin inventario)</option>{selected.requisition.items[i].item_type==='MATERIAL_LIBRE'&&<option value="MATERIAL_LIBRE">Material sin inventario</option>}{selected.requisition.items[i].item_type==='COMPRA_MENOR'&&<option value="COMPRA_MENOR">Compra menor (sin inventario)</option>}</select></label>
         {item.item_type==='MATERIAL'&&<label>Repuesto de inventario *<select required value={item.spare_part_id} onChange={e=>itemChange(i,'spare_part_id',e.target.value)}><option value="">Selecciona</option>{catalog.parts.map(p=><option key={p.spare_part_id} value={p.spare_part_id}>{p.internal_code} · {p.description} ({p.unit_of_measure})</option>)}</select></label>}
         <label>Cantidad recibida *<input required type="number" min="0.01" max="99999999.99" step="0.01" value={item.quantity} onChange={e=>itemChange(i,'quantity',e.target.value)}/></label>
-        <label>Precio unitario *<input required type="number" min="0" step="0.0001" value={item.unit_cost} onChange={e=>itemChange(i,'unit_cost',e.target.value)}/></label>
+        <label>Precio unitario *<input required type="number" min="0" step="0.0001" value={item.unit_cost} onChange={e=>itemChange(i,'unit_cost',e.target.value)}/>{item.price_auto&&<span className="field-help">Precio por defecto del proveedor. Cámbialo si el precio facturado es distinto.</span>}</label>
       </div></div>)}
       {showMail&&<MailModal title={`Correo de confirmación de llegada · Requisición #${selected.id}`} busy={busy} error={error} onClose={()=>setShowMail(false)}><fieldset disabled={busy} className="request-fields"><p>Se guardará la recepción y se enviará el Excel de la requisición, el resumen de lo recibido, los archivos enviados con la requisición{documents?.some(document=>document.kind==='REQUISICION')?` (${documents.filter(document=>document.kind==='REQUISICION').map(document=>document.filename).join(', ')})`:''}, las fotos de la solicitud de mejora vinculada y los documentos seleccionados{invoices.length?`: ${invoices.map(file=>file.name).join(', ')}`:' (sin documentos adjuntos)'}. Los documentos también quedarán disponibles en el historial.</p>
         {contactsError&&<p role="alert">{contactsError}</p>}

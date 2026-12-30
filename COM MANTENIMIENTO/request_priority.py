@@ -241,6 +241,7 @@ def register_priority(app, write, locked, admin_user, now):
                         raise HTTPException(409, f'El responsable ya tiene la solicitud #{other_id} en ese horario dentro de la planta')
             planning['requested_parts'] = []
             selected_spare_ids = set()
+            shortages = []
             for selected in data.requested_parts:
                 part = cursor.execute('''SELECT m.MachineSparePartId, m.MachineId, m.ElementId, m.SparePartId,
                     s.InternalCode, s.Description, s.UnitOfMeasure,
@@ -258,6 +259,15 @@ def register_priority(app, write, locked, admin_user, now):
                     spare_part_id=part[3], internal_code=part[4], description=part[5], unit_of_measure=part[6],
                     machine_code=part[7], machine_name=part[8], element_code=part[9], element_name=part[10],
                     quantity=str(selected.quantity)))
+                if data.condition == 'LISTA':
+                    from maintenance_requests import part_stock  # Import diferido: evita importación circular.
+                    _, stock, _ = part_stock(cursor, part[3])
+                    planning['requested_parts'][-1]['stock_at_planning'] = str(stock)
+                    if stock < selected.quantity:
+                        shortages.append(f'{part[4]} (disponible {stock.normalize():f}, requerido {selected.quantity.normalize():f} {part[6]})')
+            if shortages:
+                raise HTTPException(422, 'No hay existencias suficientes en bodega: ' + '; '.join(shortages) +
+                    '. No se puede marcar «Lista para ejecutar» hasta que ingresen los repuestos; usa «Espera de repuestos».')
             planning |= stamp(cursor, usuario_id)
             original.setdefault('planning_history', []).append(planning)
             original['planning'] = planning

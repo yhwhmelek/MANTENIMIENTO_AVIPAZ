@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 
-export default function AuthenticatedPhoto({apiUrl, token, path, label}) {
+export default function AuthenticatedPhoto({apiUrl, token, path, label, fallback}) {
   const host = useRef(null)
   const [visible, setVisible] = useState(false)
   const [photo, setPhoto] = useState(null)
@@ -30,6 +30,7 @@ export default function AuthenticatedPhoto({apiUrl, token, path, label}) {
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
   }, [apiUrl, token, path, visible])
   const ready = photo?.path === path && photo?.token === token
+  if (failed && fallback !== undefined) return fallback
   return <figure ref={host} className="request-photo-thumbnail">
     <figcaption>{label}</figcaption>
     <div className="request-machine-photo">
