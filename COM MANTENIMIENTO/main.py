@@ -2634,7 +2634,7 @@ MACHINE_SPARE_PART_SELECT = """
            s.InternalCode AS internal_code, s.Description AS description,
            s.UnitOfMeasure AS unit_of_measure, e.ElementCode AS element_code,
            e.Name AS element_name, a.AssetCode AS machine_code, a.Name AS machine_name,
-           c.Name AS category_name, s.Brand AS brand, s.PartNumber AS part_number
+           c.Name AS category_name, s.Brand AS brand, s.Model AS model, s.PartNumber AS part_number
     FROM dbo.MachineSpareParts m
     JOIN dbo.SpareParts s ON s.SparePartId=m.SparePartId
     JOIN dbo.Machines a ON a.MachineId=m.MachineId
